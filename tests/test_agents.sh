@@ -75,11 +75,39 @@ C="$ROOT/commands/review-pr.md"
 assert "command dispatches the page builder" 'grep -q "code-reviewer:review-page-builder" "$C"'
 assert "command checks for Node.js 20" 'grep -q "node --version" "$C" && grep -q "Node.js 20 or newer" "$C"'
 assert "command opens the local page" 'grep -qF "open \"<PAGE_FILE>\"" "$C" && grep -q "Nothing is published" "$C"'
-assert "command reads the reply by tag" 'grep -qF "[<finding id>] Your call on this finding?" "$C" && grep -qF "[review] GitHub action?" "$C"'
 assert "every run is a new review" 'grep -q "Every run is a new review" "$C"'
 assert "command never switches the gh account" 'grep -qF "Never run \`gh auth switch\`" "$C"'
-assert "command never posts without approval" 'grep -q "Never post without approval" "$C"'
 assert "command uses no Artifact tools" '! fm "$C" | grep -q "Artifact"'
+assert "command keeps the review in the store" 'grep -qF "lib/review-store.sh new" "$C" && grep -qF "REVIEW_DIR=<path>" "$C"'
+assert "command hands replies to the reply loop" 'grep -qF "references/reply-loop.md" "$C"'
+assert "orchestrator uses the given review dir" '! grep -q "mktemp" "$O" && grep -qF "REVIEW_DIR=\"<REVIEW_DIR>\"" "$O"'
+assert "orchestrator keeps prior ids" 'grep -q "PRIOR_FINDINGS" "$O"'
+
+echo "Test: reply loop"
+L="$ROOT/references/reply-loop.md"
+assert "reply loop reads the reply by tag" 'grep -qF "[<finding id>] Your call on this finding?" "$L" && grep -qF "[review] GitHub action?" "$L"'
+assert "reply loop saves the reply" 'grep -qF "<REVIEW_DIR>/replies/v<v>.md" "$L"'
+assert "reply loop makes a new page version" 'grep -qF "\`version\`: the current version plus 1" "$L" && grep -qF "\`thread\`" "$L" && grep -qF "\`changes\`" "$L"'
+assert "reply loop never posts without approval" 'grep -q "Never post without approval" "$L"'
+assert "reply loop records the post for re-review" 'grep -qF "posted.json" "$L"'
+H="$ROOT/hooks/hooks.json"
+assert "reply hook is registered" 'jq -e ".hooks.UserPromptSubmit[0].hooks[0].command | test(\"lib/reply_hook.py\")" "$H" >/dev/null'
+
+echo "Test: re-review and clean"
+R="$ROOT/commands/re-review.md"
+F="$A/followup-checker.md"
+assert "re-review reads the last round" 'grep -qF "lib/review-store.sh latest" "$R"'
+assert "re-review runs both jobs in one message" 'grep -q "In ONE message" "$R" && grep -q "code-reviewer:followup-checker" "$R" && grep -q "code-reviewer:pr-review-orchestrator" "$R"'
+assert "re-review passes the prior round" 'grep -qF "PRIOR_FINDINGS=<PRIOR_DIR>/findings.json" "$R" && grep -qF "PRIOR_DIR=<path>" "$R"'
+assert "followup-checker name and tools" '[ "$(fm_value "$F" name)" = followup-checker ] && [ "$(fm_value "$F" tools)" = "[\"Read\", \"Bash\", \"Write\"]" ]'
+assert "followup-checker reads contract" 'grep -q "\${CLAUDE_PLUGIN_ROOT}/references/review-contract.md" "$F"'
+assert "followup-checker writes followup.json" 'grep -qF "<REVIEW_DIR>/followup.json" "$F"'
+assert "page builder carries the prior round" 'grep -q "Carry over the last review" "$P" && grep -qF "followup.json" "$P"'
+K="$ROOT/commands/clean.md"
+assert "clean lists before it deletes" 'grep -qxF "bash \${CLAUDE_PLUGIN_ROOT}/lib/clean-reviews.sh" "$K" && grep -qF "clean-reviews.sh --delete MERGED" "$K"'
+assert "clean asks first" 'grep -q "AskUserQuestion" "$K"'
+assert "Night Shift theme is bundled" 'jq -e ".label.en == \"Night Shift\"" "$ROOT/lib/themes/night-shift.json" >/dev/null'
+assert "bundled font license ships" 'grep -q "SIL OPEN FONT LICENSE" "$ROOT/lib/am-OFL-Bangers.txt" && grep -q "v0.6.4" "$ROOT/lib/am.LICENSE"'
 
 echo "Test: no cross-plugin references (plugin-rules §2)"
 assert "no pr-review-toolkit outside CHANGELOG" '! grep -rn "pr-review-toolkit" "$ROOT" --include=*.md --include=*.sh --include=*.json | grep -v CHANGELOG.md | grep -q .'

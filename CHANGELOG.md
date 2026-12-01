@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.0 — 2026-12-01
+
+- **feat:** the review page always uses the Night Shift theme, bundled in `lib/themes/night-shift.json`. Diff evidence uses the inline view: a changed line shows its removed and added words in one row.
+- **feat:** `lib/am.mjs` is answer-me-with-html v0.6.4 (MIT). It embeds the Bangers font, so `lib/am-OFL-Bangers.txt` ships its SIL Open Font License 1.1. The README credits answer-me-with-html.
+- **feat:** reviews stay in `~/.claude/code-reviewer/reviews/<owner>/<repo>/pr-<number>/round-<n>/`, not in a temp dir. `lib/review-store.sh` makes and finds the round dirs.
+- **feat:** each pasted reply makes a new page version. The first panel shows what changed since the last version, and "Your questions" shows each question of the user with its answer. Earlier answers are suggested again. Each version stays in `history/`. The steps are in `references/reply-loop.md`.
+- **feat:** a UserPromptSubmit hook finds the stored review of a pasted reply from the page title, so a reply works after `/compact`.
+- **feat:** new `/code-reviewer:re-review <pr>`. The new `followup-checker` agent judges each earlier finding against the new commits and the author replies. At the same time, the full review runs again on the new head. The page opens with "What changed since the last review".
+- **feat:** new `/code-reviewer:clean`. It asks GitHub for the state of each stored PR. After your approval, it deletes the reviews of merged PRs. If you choose, it also deletes the reviews of closed PRs.
+- **test:** tests for the review store, the clean script, the reply hook, page versions, and the follow-up panel.
+
 ## 3.0.0 — 2026-11-11
 
 - **feat:** Breaking: the review page is a local file built with answer-me-with-html. `lib/am.mjs` (v0.5.11, MIT) is bundled with its license in `lib/am.LICENSE`. `/code-reviewer:review-pr` now needs Node.js 20 or newer.

@@ -1,6 +1,7 @@
-am.mjs is copied unchanged from answer-me-with-html v0.5.11 (commit edccab07c012e2141585f8ddb18a62e01664fa2b),
+am.mjs is copied unchanged from answer-me-with-html v0.6.4,
 https://github.com/QingYunA/answer-me-with-html, skills/answer-me-with-html/scripts/am.mjs.
-Its MIT license follows.
+Its MIT license follows. am.mjs embeds the Bangers font. The SIL Open Font
+License 1.1 of that font is in am-OFL-Bangers.txt.
 
 MIT License
 

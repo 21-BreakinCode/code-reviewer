@@ -6,9 +6,10 @@ usage: build-review-page.py <review-dir> <repo-root>
 Reads pr.json, pr.diff, findings.json, report.md, drift.json and page.json from
 <review-dir>. Every evidence ref is pulled from git, so no code on the page is
 typed by hand. Writes the answer-me-with-html draft <review-dir>/pr<N>-review.md,
-renders it with the bundled lib/am.mjs to <review-dir>/pr<N>-review.html, and
-prints PAGE_FILE=<path>. On bad input it prints one "error: ..." line per
-problem and exits 1.
+renders it with the bundled lib/am.mjs and the Night Shift theme to
+<review-dir>/pr<N>-review.html, keeps a copy of each page version in
+<review-dir>/history/, and prints PAGE_FILE=<path>. On bad input it prints one
+"error: ..." line per problem and exits 1.
 """
 
 import itertools
@@ -16,12 +17,16 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-AM_CLI = Path(__file__).resolve().parent / 'am.mjs'
+LIB_DIR = Path(__file__).resolve().parent
+AM_CLI = LIB_DIR / 'am.mjs'
+THEME_NAME = 'night-shift'
+THEME_FILE = LIB_DIR / 'themes' / f'{THEME_NAME}.json'
 CONTEXT_LINES = 2
 MAX_REF_LINES = 60
 MAX_DIFF_ROWS = 80
@@ -71,7 +76,18 @@ CLAIM_TAGS = {
 }
 REF_PLACES = {'@merged': 'merged', '@base': 'base'}
 DRIFT_NOT_RUN = {'status': 'skipped', 'reason': 'the base drift check did not run'}
-LIST_KEYS = ('glossary', 'done_well', 'notes')
+LIST_KEYS = ('glossary', 'done_well', 'notes', 'changes', 'thread', 'followup')
+FOLLOWUP_STATUS = {
+    'fixed': 'ok fixed',
+    'partly': 'warn partly fixed',
+    'open': 'no still open',
+    'moot': 'ok no longer applies',
+}
+CALL_LABELS = tuple(label for label, _ in CALL_OPTIONS)
+GITHUB_ACTION_LABELS = tuple(label for label, _ in GITHUB_ACTION_OPTIONS)
+POSTER_OPTIONS = (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub'))
+POSTER_LABELS = tuple(label for label, _ in POSTER_OPTIONS)
+REVIEW_DECISION_KEY = 'review'
 PR_FIELDS = (
     'number',
     'title',
@@ -299,6 +315,66 @@ def page_errors(findings, page):
         error for i, claim in enumerate(page.get('done_well', [])) for error in claim_errors(f'done_well[{i}]', claim)
     ]
     errors += [error for i, note in enumerate(page.get('notes', [])) for error in text_errors(f'notes[{i}]', note)]
+    errors += [error for i, change in enumerate(page.get('changes', [])) for error in text_errors(f'changes[{i}]', change)]
+    errors += [error for i, entry in enumerate(page.get('thread', [])) for error in thread_errors(f'thread[{i}]', entry, ids)]
+    errors += [error for i, item in enumerate(page.get('followup', [])) for error in followup_errors(f'followup[{i}]', item)]
+    errors += decision_errors(page)
+    version = page.get('version', 1)
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        errors.append('version: write a whole number, 1 or more')
+    elif (version > 1 or page.get('followup')) and not page.get('changes'):
+        errors.append('changes: list what changed since the last page, at least one item')
+    return errors
+
+
+def thread_errors(where, entry, finding_ids):
+    if not isinstance(entry, dict):
+        return [f'{where}: write an object with version, question and answer']
+    errors = text_errors(f'{where}.question', entry.get('question')) + text_errors(f'{where}.answer', entry.get('answer'))
+    if not isinstance(entry.get('version'), int) or entry['version'] < 1:
+        errors.append(f'{where}.version: the page version that the question came from')
+    if 'finding' in entry and entry['finding'] not in finding_ids:
+        errors.append(f'{where}.finding: {entry["finding"]} is not in findings.json')
+    return errors
+
+
+def followup_errors(where, item):
+    if not isinstance(item, dict):
+        return [f'{where}: write an object with id, title, status, text and refs']
+    errors = text_errors(f'{where}.id', item.get('id')) + text_errors(f'{where}.title', item.get('title'))
+    errors += text_errors(f'{where}.text', item.get('text'))
+    if item.get('status') not in FOLLOWUP_STATUS:
+        errors.append(f'{where}.status: use one of {", ".join(FOLLOWUP_STATUS)}')
+    refs = item.get('refs')
+    if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+        errors.append(f'{where}.refs: write a list of ref strings')
+    elif item.get('status') != 'moot' and not refs:
+        errors.append(f'{where}.refs: show the code at the new PR head')
+    return errors
+
+
+def decision_errors(page):
+    decisions = page.get('decisions', {})
+    if not isinstance(decisions, dict):
+        return ['decisions: write an object that maps a finding id or "review" to the answers']
+    errors = []
+    for key, decision in decisions.items():
+        where = f'decisions.{key}'
+        if not isinstance(decision, dict):
+            errors.append(f'{where}: write an object')
+        elif key == REVIEW_DECISION_KEY:
+            if decision.get('action', GITHUB_ACTION_LABELS[0]) not in GITHUB_ACTION_LABELS:
+                errors.append(f'{where}.action: use one of {", ".join(GITHUB_ACTION_LABELS)}')
+            if decision.get('poster', POSTER_LABELS[0]) not in POSTER_LABELS:
+                errors.append(f'{where}.poster: use one of {", ".join(POSTER_LABELS)}')
+        elif key not in page['findings']:
+            errors.append(f'{where}: {key} is not a finding on the page')
+        else:
+            fix_ids = [fix.get('id') for fix in page['findings'][key].get('fixes', []) if isinstance(fix, dict)]
+            if decision.get('call', CALL_LABELS[0]) not in CALL_LABELS:
+                errors.append(f'{where}.call: use one of {", ".join(CALL_LABELS)}')
+            if decision.get('fix', fix_ids[0] if fix_ids else None) not in fix_ids:
+                errors.append(f'{where}.fix: use one of the fix ids {", ".join(map(str, fix_ids))}')
     return errors
 
 
@@ -319,6 +395,12 @@ def prose(page):
         yield f'done_well[{i}]', claim['text']
     for i, note in enumerate(page.get('notes', [])):
         yield f'notes[{i}]', note
+    for i, change in enumerate(page.get('changes', [])):
+        yield f'changes[{i}]', change
+    for i, entry in enumerate(page.get('thread', [])):
+        yield f'thread[{i}].answer', entry['answer']  # the question is the reader's own text
+    for i, item in enumerate(page.get('followup', [])):
+        yield f'followup[{i}]', f'{item["title"]} {item["text"]}'
 
 
 def style_errors(page):
@@ -429,7 +511,7 @@ def diff_snippet(review, path, marker):
     marked_new_lines = [str(row['n']) for row in window if row['hl'] and row['sign'] != '-']
     highlight = f' hl={",".join(marked_new_lines)}' if marked_new_lines else ''
     return {
-        'info': f'diff file={path} title="{path} in the PR {review.pr["number"]} diff"{highlight}',
+        'info': f'diff view=inline file={path} title="{path} in the PR {review.pr["number"]} diff"{highlight}',
         'lines': [f'@@ -{window[0]["o"]},{old_count} +{window[0]["n"]},{new_count} @@']
         + [row['sign'] + row['t'] for row in window],
     }
@@ -500,6 +582,7 @@ def resolve_ref(review, ref):
 
 def page_refs(page):
     claims = [claim for body in page['findings'].values() for claim in body['claims']] + page.get('done_well', [])
+    claims += page.get('followup', [])
     arch_refs = [ref for side in ('before', 'after') for ref in page['arch'][side]['refs']]
     return sorted({ref for claim in claims for ref in claim['refs']} | set(arch_refs))
 
@@ -589,7 +672,43 @@ def arch_panel(review, side, diagram):
     ]
 
 
-def finding_panel(finding, body, snippets):
+def finding_changes(previous, page):
+    """Finding-level changes, worked out from the page.json of the previous version and this one."""
+    before, after = previous['findings'], page['findings']
+    changed_ids = (
+        ('New findings', [fid for fid in after if fid not in before]),
+        ('Removed findings', [fid for fid in before if fid not in after]),
+        ('Changed findings', [fid for fid in after if fid in before and after[fid] != before[fid]]),
+    )
+    return [f'- {label}: {", ".join(f"`{fid}`" for fid in ids)}.' for label, ids in changed_ids if ids]
+
+
+def changes_panel(page, previous, snippets):
+    since = f'version {page.get("version", 1) - 1}' if previous else 'the last review'
+    lines = [f'## What changed since {since}', '', *[f'- {one_line(change)}' for change in page['changes']]]
+    if previous:
+        lines += finding_changes(previous, page)
+    followup = page.get('followup', [])
+    if followup:
+        lines += ['', '| Earlier finding | Status | Now |', '| --- | --- | --- |']
+        lines += [
+            f'| {option_text(item["title"])} | {FOLLOWUP_STATUS[item["status"]]} | {option_text(item["text"])} |'
+            for item in followup
+        ]
+        lines += evidence_blocks(followup, snippets)
+    return lines
+
+
+def thread_panel(thread):
+    lines = ['## Your questions']
+    for entry in sorted(thread, key=lambda entry: -entry['version']):
+        about = f', on `{entry["finding"]}`' if entry.get('finding') else ''
+        quoted = [f'> {line}' for line in entry['question'].strip().split('\n')]
+        lines += ['', f'**You asked** (version {entry["version"]}{about}):', '', *quoted, '', f'**Claude:** {one_line(entry["answer"])}']
+    return lines
+
+
+def finding_panel(finding, body, snippets, decision):
     areas = ', '.join(dict.fromkeys(source.split(':', 1)[0] for source in finding['sources']))
     lines = [
         f'## {SEVERITY_LABELS[finding["severity"]]}: {one_line(body["title"])}',
@@ -610,10 +729,17 @@ def finding_panel(finding, body, snippets):
         detail = f' {one_line(fix["detail"])}' if fix.get('detail') else ''
         lines.append(f'- **{fix["id"]}.** {one_line(fix["label"]).rstrip(".")}.{detail}')
         lines += [f'  {i}. {one_line(step)}' for i, step in enumerate(fix.get('steps', []), 1)]
-    lines += ['', *ask_block(f'[{finding["id"]}] Your call on this finding?', CALL_OPTIONS, SUGGESTED_CALL[finding['severity']])]
+    call = decision.get('call', SUGGESTED_CALL[finding['severity']])
+    fix_id = decision.get('fix', body['fixes'][0]['id'])
+    earlier_parts = [f'**{decision["call"]}**' if 'call' in decision else '', f'fix **{decision["fix"]}**' if 'fix' in decision else '']
+    earlier_answer = ', '.join(part for part in earlier_parts if part)
+    if earlier_answer:
+        lines += ['', f'Your answer in an earlier reply: {earlier_answer}. The page suggests it again.']
+    lines += ['', *ask_block(f'[{finding["id"]}] Your call on this finding?', CALL_OPTIONS, call)]
     if len(body['fixes']) > 1:
         fix_options = [(f'{fix["id"]}. {fix["label"]}', '') for fix in body['fixes']]
-        lines += ['', *ask_block(f'[{finding["id"]}] Which fix?', fix_options, fix_options[0][0])]
+        suggested_fix = next(label for label, _ in fix_options if label.startswith(f'{fix_id}. '))
+        lines += ['', *ask_block(f'[{finding["id"]}] Which fix?', fix_options, suggested_fix)]
     return lines
 
 
@@ -634,14 +760,27 @@ def method_notes(review):
     ]
 
 
-def render_draft(review, findings, page, verdict, snippets):
+def page_title(pr, round_number, version):
+    """The reply of the page starts with "# Re: <title>", so the title names everything that finds the review again."""
+    return f'{pr["slug"]} PR {pr["number"]} review, round {round_number}, version {version}'
+
+
+def render_draft(review, findings, page, verdict, snippets, previous, round_number):
     pr = review.pr
+    decisions = page.get('decisions', {})
+    review_decision = decisions.get(REVIEW_DECISION_KEY, {})
     lines = [
         '---',
         'template: doc',
-        f'title: {pr["slug"].split("/")[1]} PR {pr["number"]} review',
+        f'title: {page_title(pr, round_number, page.get("version", 1))}',
         'lang: en',
         '---',
+    ]
+    if page.get('changes'):
+        lines += [*changes_panel(page, previous, snippets), '']
+    if page.get('thread'):
+        lines += [*thread_panel(page['thread']), '']
+    lines += [
         *overview_panel(review, findings, page, verdict),
         '',
         *arch_panel(review, 'before', page['arch']['before']),
@@ -649,7 +788,8 @@ def render_draft(review, findings, page, verdict, snippets):
         *arch_panel(review, 'after', page['arch']['after']),
     ]
     for finding in sorted(findings, key=lambda finding: SEVERITIES.index(finding['severity'])):
-        lines += ['', *finding_panel(finding, page['findings'][finding['id']], snippets)]
+        decision = decisions.get(finding['id'], {})
+        lines += ['', *finding_panel(finding, page['findings'][finding['id']], snippets, decision)]
     done_well = page.get('done_well', [])
     if done_well:
         lines += ['', '## Done well', '', *[claim_line(claim) for claim in done_well], *evidence_blocks(done_well, snippets)]
@@ -661,21 +801,22 @@ def render_draft(review, findings, page, verdict, snippets):
         '',
         'Answer the questions on this page, then press Reply and paste the reply into the chat.',
         '',
-        *ask_block('[review] GitHub action?', GITHUB_ACTION_OPTIONS, VERDICT_ACTIONS[verdict]),
-        '',
         *ask_block(
-            '[review] Who posts the review?',
-            (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub')),
-            'Claude after my OK',
+            '[review] GitHub action?', GITHUB_ACTION_OPTIONS, review_decision.get('action', VERDICT_ACTIONS[verdict])
         ),
+        '',
+        *ask_block('[review] Who posts the review?', POSTER_OPTIONS, review_decision.get('poster', POSTER_LABELS[0])),
     ]
     return '\n'.join(lines) + '\n'
 
 
 def render_page(draft_file, page_file):
-    """Run the bundled am CLI. Its own settings and state stay in the review dir, with no update check."""
-    env = {**os.environ, 'AM_HOME': str(draft_file.parent / '.am'), 'AM_NO_UPDATE_CHECK': '1'}
-    command = ['node', str(AM_CLI), 'render', str(draft_file), '-o', str(page_file), '--no-open']
+    """Run the bundled am CLI with the Night Shift theme. Its settings and state stay in the review dir, with no update check."""
+    am_home = draft_file.parent / '.am'
+    (am_home / 'themes').mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(THEME_FILE, am_home / 'themes' / THEME_FILE.name)
+    env = {**os.environ, 'AM_HOME': str(am_home), 'AM_NO_UPDATE_CHECK': '1'}
+    command = ['node', str(AM_CLI), 'render', str(draft_file), '-o', str(page_file), '--no-open', '--theme', THEME_NAME]
     try:
         result = subprocess.run(command, capture_output=True, text=True, errors='replace', env=env)
     except FileNotFoundError as exc:
@@ -721,13 +862,23 @@ def build(review_dir, repo):
             errors += [f'ref {ref!r}: {message}' for message in exc.messages]
     if errors:
         raise PageError(*errors)
+    version = page.get('version', 1)
+    history_dir = review_dir / 'history'
+    previous = read_json(history_dir / f'v{version - 1}.page.json') if version > 1 else None
+    round_match = re.fullmatch(r'round-(\d+)', review_dir.resolve().name)
+    round_number = int(round_match.group(1)) if round_match else 1
     draft_file = review_dir / f'pr{pr["number"]}-review.md'
     page_file = review_dir / f'pr{pr["number"]}-review.html'
-    draft_file.write_text(render_draft(review, findings, page, verdict, snippets), encoding='utf-8')
+    draft = render_draft(review, findings, page, verdict, snippets, previous, round_number)
+    draft_file.write_text(draft, encoding='utf-8')
     am_output = render_page(draft_file, page_file)
+    history_dir.mkdir(exist_ok=True)
+    shutil.copyfile(review_dir / 'page.json', history_dir / f'v{version}.page.json')
+    shutil.copyfile(page_file, history_dir / f'v{version}.html')
     claims = sum(len(body['claims']) for body in page['findings'].values())
     print(f'PAGE_FILE={page_file}')
     print(f'DRAFT_FILE={draft_file}')
+    print(f'VERSION={version}')
     print(f'findings={len(findings)} claims={claims} snippets={len(snippets)}')
     for line in am_output:
         print(f'am: {line}')

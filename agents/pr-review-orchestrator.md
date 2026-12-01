@@ -14,14 +14,14 @@ model: sonnet
 color: red
 ---
 
-You orchestrate a PR review. You do no review of your own. You receive a PR number, the PR metadata, the user context, `LATEST_BASE`, and `GH_LOGIN`.
+You orchestrate a PR review. You do no review of your own. You receive a PR number, the PR metadata, the user context, `REVIEW_DIR`, `LATEST_BASE`, `GH_LOGIN`, and `PRIOR_FINDINGS`. `REVIEW_DIR` is an empty dir that the command made for this review. `PRIOR_FINDINGS` is the `findings.json` of the last review of this PR, or empty.
 
 When `GH_LOGIN` has a value, the active gh account cannot see this repo. Start each Bash call that runs `gh`, or a lib script that runs `gh`, with `export GH_TOKEN="$(gh auth token --user <GH_LOGIN>)" &&`. Never print the token.
 
 ## Phase 1: Prepare the shared input
 
 ```bash
-REVIEW_DIR="$(mktemp -d)" &&
+REVIEW_DIR="<REVIEW_DIR>" &&
 gh pr diff <PR_NUMBER> > "$REVIEW_DIR/pr.diff" &&
 gh pr diff <PR_NUMBER> --name-only > "$REVIEW_DIR/files.txt" &&
 gh pr view <PR_NUMBER> --json number,title,body,url,author,headRefName,baseRefName,headRefOid,additions,deletions,changedFiles > "$REVIEW_DIR/pr.json" &&
@@ -106,7 +106,7 @@ MERGED_TREE=<tree id>    (correctness-reviewer only, if MERGED_TREE is set)
 {"id": "migration-lock-timeout", "severity": "important", "sources": ["ops:migration"], "file": "<path>", "line": 25, "summary": "<one-line claim>", "evidence": "<Evidence line>", "refs": ["<Ref value>"], "fix": "<Fix line>"}
 ```
 
-   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Then run:
+   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. When `PRIOR_FINDINGS` has a path, read that file first. If a finding is the same problem as a prior finding, at the same code, give it the prior id. The page then shows the earlier answers of the user for it. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Then run:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/lib/check-diff-coverage.sh validate <PR_NUMBER> "<REVIEW_DIR>/findings.json"

@@ -58,7 +58,7 @@ assert "prints DRAFT_FILE" 'grep -qxF "DRAFT_FILE=$D" <<<"$OUT"'
 [ -f "$PAGE" ] && [ -f "$D" ] || { echo "$OUT"; finish; exit 1; }
 assert "am rendered with no error" 'grep -qF "am: ✓ $PAGE" <<<"$OUT" && ! grep -q "✗" <<<"$OUT"'
 assert "am kept its state in the review dir" '[ -d "$REVIEW/.am" ]'
-assert "page title names the repo and PR" 'grep -qF "<title>widget PR 7 review</title>" "$PAGE"'
+assert "page title names the repo, PR, round and version" 'grep -qF "<title>acme/widget PR 7 review, round 1, version 1</title>" "$PAGE"'
 assert "page is a doc with the flow diagrams and asks" 'grep -q "8 panels · callout×1 kv×1 flow×2 ask×5" <<<"$OUT"'
 assert "panels walk overview, arch, findings most severe first, verdict" \
   '[ "$(panel_titles "$D")" = "Overview|Architecture before|Architecture after|Important: New code on main still calls the old helper|Suggestion: No test covers \`total\`|Done well|How this review was made|Verdict" ]'
@@ -73,7 +73,7 @@ assert "claims carry their check" 'grep -qxF -- "- **FACT, read, not run:** The 
 assert "code ref copies the real lines with context" \
   'grep -A4 -F "py title=\"app.py L5-6 at the PR head" "$D" | tail -2 | paste -sd "|" - | grep -qxF "def total(values):|    return sum(double(v) for v in values)"'
 assert "code ref numbers and marks the cited lines" 'grep -qF "py title=\"app.py L5-6 at the PR head ${HEAD_SHA:0:7}\" start=3 hl=5-6" "$D"'
-assert "diff ref writes a true hunk header" 'grep -A1 -F "diff file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
+assert "diff ref writes a true hunk header" 'grep -A1 -F "diff view=inline file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
 assert "diff ref shows the removed line" 'grep -qxF -- "-def old_helper(value):" "$D"'
 assert "grep ref on the test merge finds the new caller" 'grep -qxF "caller.py:1:from app import old_helper" "$D"'
 assert "grep ref names the command and the place" 'grep -qE "^\`\`\`text title=\"git grep -n -I -w -e old_helper [0-9a-f]{7} \(test merge of main" "$D"'
@@ -88,7 +88,66 @@ assert "method notes come first in the notes" 'grep -A2 -xF "## How this review 
 assert "page text stays text" 'grep -qF "&lt;/script&gt;&lt;!--" "$PAGE"'
 assert "builds with the system python too (3.9 on macOS)" '! [ -x /usr/bin/python3 ] || /usr/bin/python3 "$BUILD" "$REVIEW" "$REPO" >/dev/null'
 
+assert "page uses the bundled Night Shift theme" 'grep -q "doc · night-shift ·" <<<"$OUT"'
+assert "version 1 has no What changed panel" '! grep -q "^## What changed" "$D"'
+assert "version 1 is kept in history" '[ -f "$REVIEW/history/v1.page.json" ] && [ -f "$REVIEW/history/v1.html" ] && grep -qxF "VERSION=1" <<<"$OUT"'
+
+echo "Test: version 2 after a reply"
+V2="$(mktemp -d "$T/case.XXXXXX")"
+cp -R "$REVIEW"/. "$V2/"
+jq '.version = 2
+  | .changes = ["You chose Skip for the test finding."]
+  | .findings["total-has-no-test"].title = "No test calls `total`"
+  | .thread = [{"version": 1, "finding": "total-has-no-test", "question": "Why isn'"'"'t one test enough?", "answer": "One test is enough. Only `app.py` uses `total`."}]
+  | .decisions = {"total-has-no-test": {"call": "Skip", "fix": "a"}, "caller-uses-removed-helper": {"call": "Block", "fix": "b"}, "review": {"action": "Hold", "poster": "Me"}}' \
+  "$REVIEW/page.json" > "$V2/page.json"
+set +e; OUT="$(python3 "$BUILD" "$V2" "$REPO" 2>&1)"; RC=$?; set -e
+D2="$V2/pr7-review.md"
+assert "version 2 builds" '[ "$RC" -eq 0 ] && grep -qxF "VERSION=2" <<<"$OUT"' || echo "$OUT"
+assert "What changed and the questions come first" \
+  '[ "$(panel_titles "$D2" | cut -d"|" -f1-3)" = "What changed since version 1|Your questions|Overview" ]'
+assert "changes list the text from page.json" 'grep -qxF -- "- You chose Skip for the test finding." "$D2"'
+assert "changes list the changed finding" 'grep -qxF -- "- Changed findings: \`total-has-no-test\`." "$D2"'
+assert "question keeps the reader text, contraction and all" 'grep -qxF "> Why isn'"'"'t one test enough?" "$D2"'
+assert "answer follows the question" 'grep -qxF "**Claude:** One test is enough. Only \`app.py\` uses \`total\`." "$D2"'
+assert "earlier call becomes the suggestion" 'grep -A3 -xF "[total-has-no-test] Your call on this finding?" "$D2" | grep -qxF "* Skip | do not mention it"'
+assert "earlier fix becomes the suggestion" 'grep -A2 -xF "[caller-uses-removed-helper] Which fix?" "$D2" | grep -qxF "* b. Keep a short alias"'
+assert "earlier review answers become the suggestion" 'grep -A4 -xF "[review] GitHub action?" "$D2" | grep -qxF "* Hold | post nothing now" && grep -A2 -xF "[review] Who posts the review?" "$D2" | grep -qxF "* Me | I post it on GitHub"'
+assert "title names version 2" 'grep -qxF "title: acme/widget PR 7 review, round 1, version 2" "$D2"'
+assert "both versions stay in history" '[ -f "$V2/history/v1.html" ] && [ -f "$V2/history/v2.html" ]'
+
+assert "earlier answer names both parts the user gave" 'grep -qxF "Your answer in an earlier reply: **Block**, fix **b**. The page suggests it again." "$D2"'
+run_case '.decisions = {"caller-uses-removed-helper": {"call": "Suggest"}}'
+assert "a call alone never claims a fix" '[ "$RC" -eq 0 ] && grep -qxF "Your answer in an earlier reply: **Suggest**. The page suggests it again." "$(ls "$(dirname "$(sed -n "s/^PAGE_FILE=//p" <<<"$OUT")")"/pr7-review.md)"' || echo "$OUT"
+
+echo "Test: round 2 of a re-review"
+R2="$T/store/pr-7/round-2"
+mkdir -p "$R2"
+cp "$REVIEW"/pr.json "$REVIEW"/pr.diff "$REVIEW"/drift.json "$REVIEW"/report.md "$REVIEW"/findings.json "$R2/"
+jq '.changes = ["The author pushed 1 commit."] | .followup = [
+  {"id": "old-name", "title": "The helper name is vague", "status": "fixed", "text": "The PR now names it `double`.", "refs": ["code app.py:1"]},
+  {"id": "old-doc", "title": "The docstring is missing", "status": "open", "text": "`double` still has no docstring.", "refs": ["code app.py:1-2"]}]' \
+  "$REVIEW/page.json" > "$R2/page.json"
+set +e; OUT="$(python3 "$BUILD" "$R2" "$REPO" 2>&1)"; RC=$?; set -e
+D3="$R2/pr7-review.md"
+assert "round 2 builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "round 2 opens with the follow-up" '[ "$(panel_titles "$D3" | cut -d"|" -f1)" = "What changed since the last review" ]'
+assert "follow-up rows carry status badges" 'grep -qxF "| The helper name is vague | ok fixed | The PR now names it \`double\`. |" "$D3" && grep -qF "| no still open |" "$D3"'
+assert "title names round 2" 'grep -qxF "title: acme/widget PR 7 review, round 2, version 1" "$D3"'
+
 echo "Test: rejects bad input, all errors of one kind at once"
+run_case '.version = 2 | .changes = ["x"]'
+assert "version 2 needs version 1 in history" '[ "$RC" -eq 1 ] && grep -q "v1.page.json is missing" <<<"$OUT"'
+run_case '.version = 2'
+assert "version 2 needs changes" 'grep -q "changes: list what changed" <<<"$OUT"'
+run_case '.decisions = {"total-has-no-test": {"call": "Maybe"}, "nope": {}}'
+assert "decision call is checked" 'grep -q "decisions.total-has-no-test.call: use one of" <<<"$OUT"'
+assert "decision id is checked" 'grep -q "decisions.nope: nope is not a finding" <<<"$OUT"'
+run_case '.changes = ["x"] | .followup = [{"id": "a", "title": "t", "status": "gone", "text": "x", "refs": []}]'
+assert "follow-up status is checked" 'grep -q "followup\[0\].status: use one of fixed, partly, open, moot" <<<"$OUT"'
+assert "follow-up needs a ref unless moot" 'grep -q "followup\[0\].refs: show the code" <<<"$OUT"'
+run_case '.thread = [{"version": 1, "question": "q", "answer": "It — works"}]'
+assert "answers follow the style rules" 'grep -q "thread\[0\].answer: replace the em-dash" <<<"$OUT"'
 run_case 'del(.findings["total-has-no-test"])'
 assert "missing finding is an error" '[ "$RC" -eq 1 ] && grep -q "finding total-has-no-test is not on the page" <<<"$OUT"'
 run_case '.headline = "It — works" | .notes = ["It doesn'"'"'t run."]'

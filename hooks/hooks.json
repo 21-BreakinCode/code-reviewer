@@ -1,0 +1,17 @@
+{
+  "description": "When you paste a reply from a code-reviewer review page, tell Claude which stored review it belongs to, so the reply works after /compact too.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/reply_hook.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
