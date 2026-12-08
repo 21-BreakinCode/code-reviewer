@@ -1,0 +1,97 @@
+__META_TITLE__: 'code-reviewer: five reviewers on every pull request, and a page to answer them'
+__META_DESC__: 'A Claude Code plugin that reviews a pull request with five reviewers at the same time, adds the repository''s own review policy, and shows every finding with the real code on a local page before anything is posted.'
+__EYEBROW__: '$ /code-reviewer:review-pr <pr>'
+__HOOK__: 'One reviewer misses what five see.'
+__HOOK_BODY__: 'code-reviewer runs five reviewers on a pull request at the same time. Each finding comes with the real code as evidence, on a local page. You decide what gets posted.'
+
+__FAILURES_TITLE__: 'Five ways a review goes wrong'
+__FAILURES_INTRO__: 'Each failure has one part of code-reviewer built against it.'
+__FAILURES__:
+  - __NAME__: 'One pass misses whole kinds of bugs'
+    __SEE__: 'The review finds the logic bug and misses the missing test, the leaked secret, and the migration that cannot roll back.'
+    __FIX__: 'Five reviewers run at the same time: correctness, tests, security, ops, and simplicity.'
+  - __NAME__: 'A finding has no evidence'
+    __SEE__: 'A comment says that something is wrong but does not show where.'
+    __FIX__: 'Each finding on the page shows the real code and an inline diff. The page builder checks every claim against the pull request head.'
+  - __NAME__: 'The review does not know the repository'
+    __SEE__: 'The same trap ships again, because a general reviewer does not know this codebase.'
+    __FIX__: 'refresh-policy learns red-flags, pitfalls, and hotspots from merged history. A sixth reviewer cites them.'
+  - __NAME__: 'It posts before you agree'
+    __SEE__: 'A comment you would not stand behind goes up on GitHub.'
+    __FIX__: 'You answer on the page. Claude posts the GitHub review only after your approval.'
+  - __NAME__: 'A second review starts from zero'
+    __SEE__: 'After new commits, nobody knows which old findings are fixed.'
+    __FIX__: '/code-reviewer:re-review checks each earlier finding against the new commits and the author replies.'
+__RESEARCH__: 'The review page is built with:'
+__RESEARCH_LINKS__:
+  - __NAME__: 'answer-me-with-html (MIT)'
+    __URL__: 'https://github.com/QingYunA/answer-me-with-html'
+
+__BETS_TITLE__: 'What it bets on'
+__BETS_INTRO__: 'Each part exists because a single model pass does not do this well. If models get better at it, the part can go.'
+__BETS__:
+  - __TITLE__: 'Narrow reviewers see more'
+    __BODY__: 'A reviewer with one job finds more of its kind than one reviewer with every job.'
+  - __TITLE__: 'Evidence beats confidence'
+    __BODY__: 'A finding that shows the code is easy to accept or reject. A finding that only sounds sure is not.'
+  - __TITLE__: 'Every repository has its own traps'
+    __BODY__: 'The mistakes a team repeats live in its history, so the policy is learned from that history.'
+
+__MODEL_TITLE__: 'Who does what'
+__MODEL__:
+  - __TITLE__: 'You are the final reviewer'
+    __BODY__: 'You read the page, answer its questions, and approve what gets posted. Nothing reaches GitHub without you.'
+    __FOCAL__: true
+  - __TITLE__: 'Five reviewers, one job each'
+    __BODY__: 'Correctness, tests, security, ops, and simplicity reviewers read the same diff at the same time.'
+  - __TITLE__: 'A policy reviewer for this repository'
+    __BODY__: 'When the repository has a .review-policy/ folder, a sixth reviewer checks the diff against it and cites the policy file.'
+  - __TITLE__: 'A local review page'
+    __BODY__: 'An overview, architecture diagrams before and after the pull request, one panel per finding, then the verdict. Each reply makes a new page version.'
+
+__PIPELINE_TITLE__: 'One review, five steps'
+__STEPS__:
+  - __NAME__: 'Merge test'
+    __BODY__: 'The pull request is test-merged into the latest base, so the review reads what would really land.'
+  - __NAME__: 'Review'
+    __BODY__: 'Five reviewers, and the policy reviewer when there is a policy, run at the same time.'
+  - __NAME__: 'Build the page'
+    __BODY__: 'The findings are merged, checked against the code, and written into a local page.'
+  - __NAME__: 'Answer'
+    __BODY__: 'You answer on the page, press Reply, and paste the reply into the chat.'
+  - __NAME__: 'Post'
+    __BODY__: 'After your approval, Claude posts the GitHub review you chose.'
+__LOOPS__:
+  - 'New commits on the pull request: /code-reviewer:re-review checks the old findings and runs the full review again on the new head.'
+
+__COMMANDS_TITLE__: 'Commands'
+__COMMANDS_INTRO__: 'Review a pull request, teach the review your repository, and clean up old reviews.'
+__COMMAND_GROUPS__:
+  - __ICON__: 'shield-check'
+    __NAME__: 'Review'
+    __NOTE__: 'Review a pull request and answer on the page.'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:review-pr <pr>'
+        __BODY__: 'Run the five reviewers and build the review page.'
+      - __USAGE__: '/code-reviewer:re-review <pr>'
+        __BODY__: 'After new commits, check the last findings and review the new head.'
+  - __ICON__: 'book-open'
+    __NAME__: 'Policy'
+    __NOTE__: 'Teach the review this repository.'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:refresh-policy'
+        __BODY__: 'Learn red-flags, pitfalls, and hotspots from merged history into .review-policy/.'
+  - __ICON__: 'terminal'
+    __NAME__: 'Other'
+    __NOTE__: 'Housekeeping.'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:clean'
+        __BODY__: 'Delete the stored reviews and pages of merged pull requests.'
+
+__NEEDS_TITLE__: 'What it needs'
+__NEEDS__:
+  - 'Claude Code'
+  - 'GitHub CLI'
+  - 'Node.js 20 or later'
+  - 'Python 3'
+  - 'jq'

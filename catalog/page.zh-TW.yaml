@@ -1,0 +1,97 @@
+__META_TITLE__: 'code-reviewer：每個 PR 都有五個審查員，再加一個頁面讓你回覆'
+__META_DESC__: 'Claude Code 外掛。它用五個審查員同時審查 PR，加上 repo 自己的審查政策，並在發布前把每個發現連同真實程式碼放在本機頁面上。'
+__EYEBROW__: '$ /code-reviewer:review-pr <pr>'
+__HOOK__: '一個審查員漏掉的，五個看得到。'
+__HOOK_BODY__: 'code-reviewer 在 PR 上同時執行五個審查員。每個發現都附上真實程式碼當證據，放在本機頁面上。要發布什麼，由你決定。'
+
+__FAILURES_TITLE__: '審查會出錯的五種方式'
+__FAILURES_INTRO__: '每一種失敗，code-reviewer 都有一個部分專門擋住它。'
+__FAILURES__:
+  - __NAME__: '一次審查漏掉整類問題'
+    __SEE__: '審查抓到邏輯錯誤，卻漏掉缺少的測試、外洩的密鑰，以及無法回滾的 migration。'
+    __FIX__: '五個審查員同時執行：正確性、測試、安全、維運與簡潔度。'
+  - __NAME__: '發現沒有證據'
+    __SEE__: '留言說有問題，卻沒指出在哪裡。'
+    __FIX__: '頁面上的每個發現都顯示真實程式碼與行內 diff。頁面建置者用 PR head 檢查每個說法。'
+  - __NAME__: '審查不懂這個 repo'
+    __SEE__: '同一個陷阱又上線了，因為通用審查員不認識這份程式碼。'
+    __FIX__: 'refresh-policy 從已合併的歷史學習警訊、陷阱與熱點。第六個審查員會引用它們。'
+  - __NAME__: '還沒同意就發布'
+    __SEE__: '一則你不認同的留言出現在 GitHub 上。'
+    __FIX__: '你在頁面上回覆。你核准後，Claude 才發布 GitHub 審查。'
+  - __NAME__: '第二次審查從零開始'
+    __SEE__: '新的 commit 進來後，沒人知道哪些舊發現已經修好。'
+    __FIX__: '/code-reviewer:re-review 用新 commit 與作者回覆檢查每個舊發現。'
+__RESEARCH__: '審查頁面的建置工具：'
+__RESEARCH_LINKS__:
+  - __NAME__: 'answer-me-with-html（MIT）'
+    __URL__: 'https://github.com/QingYunA/answer-me-with-html'
+
+__BETS_TITLE__: '它押注的事'
+__BETS_INTRO__: '每個部分存在，是因為模型單次審查做不好這件事。如果模型變強了，這個部分就可以拿掉。'
+__BETS__:
+  - __TITLE__: '專一的審查員看得更多'
+    __BODY__: '只負責一件事的審查員，比什麼都管的審查員找到更多同類問題。'
+  - __TITLE__: '證據勝過自信'
+    __BODY__: '附上程式碼的發現，容易接受或拒絕。只是聽起來很確定的發現，不容易判斷。'
+  - __TITLE__: '每個 repo 都有自己的陷阱'
+    __BODY__: '團隊重複犯的錯藏在歷史裡，所以政策從歷史學習。'
+
+__MODEL_TITLE__: '誰做什麼'
+__MODEL__:
+  - __TITLE__: '你是最後的審查者'
+    __BODY__: '你讀頁面、回答問題，並核准要發布的內容。沒有你，什麼都不會到 GitHub。'
+    __FOCAL__: true
+  - __TITLE__: '五個審查員，各管一件事'
+    __BODY__: '正確性、測試、安全、維運與簡潔度審查員，同時讀同一份 diff。'
+  - __TITLE__: '這個 repo 的政策審查員'
+    __BODY__: '當 repo 有 .review-policy/ 資料夾，第六個審查員會用它檢查 diff，並引用政策檔案。'
+  - __TITLE__: '本機審查頁面'
+    __BODY__: '頁面依序是總覽、PR 前後的架構圖、每個發現一個面板，最後是結論。每次回覆都會產生新版頁面。'
+
+__PIPELINE_TITLE__: '一次審查，五個步驟'
+__STEPS__:
+  - __NAME__: '試合併'
+    __BODY__: 'PR 先試合併到最新的 base，所以審查讀的是真正會進去的內容。'
+  - __NAME__: '審查'
+    __BODY__: '五個審查員同時執行，有政策時再加上政策審查員。'
+  - __NAME__: '建置頁面'
+    __BODY__: '發現先合併，用程式碼檢查過，再寫進本機頁面。'
+  - __NAME__: '回覆'
+    __BODY__: '你在頁面上作答，按下 Reply，再把回覆貼回對話。'
+  - __NAME__: '發布'
+    __BODY__: '你核准後，Claude 發布你選的 GitHub 審查。'
+__LOOPS__:
+  - 'PR 有新的 commit：/code-reviewer:re-review 檢查舊發現，並在新的 head 上重新完整審查。'
+
+__COMMANDS_TITLE__: '指令'
+__COMMANDS_INTRO__: '審查 PR、讓審查認識你的 repo，以及清掉舊的審查。'
+__COMMAND_GROUPS__:
+  - __ICON__: 'shield-check'
+    __NAME__: '審查'
+    __NOTE__: '審查 PR，並在頁面上回覆。'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:review-pr <pr>'
+        __BODY__: '執行五個審查員，並建置審查頁面。'
+      - __USAGE__: '/code-reviewer:re-review <pr>'
+        __BODY__: '有新的 commit 後，檢查上次的發現，並審查新的 head。'
+  - __ICON__: 'book-open'
+    __NAME__: '政策'
+    __NOTE__: '讓審查認識這個 repo。'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:refresh-policy'
+        __BODY__: '從已合併的歷史學習警訊、陷阱與熱點，寫進 .review-policy/。'
+  - __ICON__: 'terminal'
+    __NAME__: '其他'
+    __NOTE__: '整理用。'
+    __VERBS__:
+      - __USAGE__: '/code-reviewer:clean'
+        __BODY__: '刪除已合併 PR 的審查與頁面。'
+
+__NEEDS_TITLE__: '需要的東西'
+__NEEDS__:
+  - 'Claude Code'
+  - 'GitHub CLI'
+  - 'Node.js 20 或更新版本'
+  - 'Python 3'
+  - 'jq'
