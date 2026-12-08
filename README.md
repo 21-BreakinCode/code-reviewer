@@ -7,7 +7,7 @@ Runs five reviewers in parallel on a PR: correctness, tests, security, ops, and 
 ## Install
 
 ```bash
-claude plugin install code-reviewer@21-breakincode
+claude plugin install code-reviewer@21-cc-plugins
 ```
 
 ## Commands
@@ -24,4 +24,4 @@ claude plugin install code-reviewer@21-breakincode
 
 ---
 
-Part of the [21-breakincode](../README.md) marketplace. Generated from `content/plugins.content.json` + command frontmatter — do not edit by hand.
+Part of the [21-cc-plugins](../README.md) marketplace. Generated from `content/plugins.content.json` + command frontmatter — do not edit by hand.
