@@ -17,7 +17,7 @@ assert "latest without a review fails and names review-pr" '[ "$RC" -eq 1 ] && g
 OUT="$(bash "$STORE" new "$URL")"
 assert "first round is round-1" 'grep -qxF "REVIEW_DIR=$P7/round-1" <<<"$OUT"'
 assert "first round has no prior" 'grep -qxF "PRIOR_DIR=" <<<"$OUT"'
-assert "round dir is private" '[ "$(stat -f %Lp "$P7/round-1" 2>/dev/null || stat -c %a "$P7/round-1")" = 700 ]'
+assert "round dir is private" '[ "$(stat -c %a "$P7/round-1" 2>/dev/null || stat -f %Lp "$P7/round-1")" = 700 ]'
 set +e; bash "$STORE" latest "$URL" >/dev/null 2>&1; RC=$?; set -e
 assert "a round without report.md is not finished" '[ "$RC" -eq 1 ]'
 touch "$P7/round-1/report.md"
