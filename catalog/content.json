@@ -1,0 +1,13 @@
+{
+  "tagline": "Multi-agent PR review with a per-repo policy layer",
+  "summary": "Runs five reviewers in parallel on a PR: correctness, tests, security, ops, and simplicity (ponytail and /simplify rules). If the repo has a local review policy, a sixth reviewer cites the repo's own red-flags, pitfalls, and hotspots. Includes `refresh-policy`, which learns that policy from merged git and PR history. After the report, it builds a local review page in the Night Shift theme: architecture diagrams before and after the PR, then each finding with the real code and inline diffs as evidence. You answer on the page and paste the reply into the chat. Each reply makes a new page version that shows what changed and answers your questions. Claude posts the GitHub review after your approval. `/code-reviewer:re-review` checks the earlier findings against new commits, and `/code-reviewer:clean` deletes the reviews of merged PRs. The review page is inspired by and built with answer-me-with-html (MIT) by QingYunA.",
+  "category": "review",
+  "dependsOn": [],
+  "config": [
+    {
+      "name": "CODE_REVIEWER_POLICY_DIR",
+      "default": "—",
+      "description": "Repo review-policy dir. A relative value resolves against the main clone root. Unset means the policy layer is off."
+    }
+  ]
+}
