@@ -76,7 +76,7 @@ assert "code ref numbers and marks the cited lines" 'grep -qxF "\`\`\`py title=\
 assert "code ref marks the lines the PR added" 'grep -qF "hl=5-6 add=6" "$D" && ! grep -qF "caller.py L1-3 at the test merge of" <(grep -F "add=" "$D")'
 assert "page colors code tokens" 'grep -qF "<span class=\"am-tk-kw\">def</span>" "$PAGE" && grep -qF "<span class=\"am-tk-str\">&quot;total:&quot;</span>" "$PAGE" && grep -qF "<span class=\"am-tk-com\"># still the old name</span>" "$PAGE"'
 assert "code ref shows the PR-added line in green" 'grep -qF "am-ln am-ln--hl am-ln--add\" data-n=\"6\"" "$PAGE"'
-assert "finding head is sticky" 'grep -qF "position: sticky; top: 52px" "$PAGE" && grep -qF ".am-panel { overflow: clip; }" "$PAGE"'
+assert "finding head is sticky" 'grep -qF "position: sticky; top: 52px" "$PAGE" && grep -qF "min-width: 0; overflow: clip;" "$PAGE" && ! grep -qE "\.am-panel \{[^}]*overflow: hidden" "$PAGE"'
 assert "navbar comes right after body" 'grep -A1 -xF "<body>" "$PAGE" | grep -q "^<header class=\"rp-nav\""'
 assert "navbar names the PR" 'grep -qF "<a class=\"rp-nav-pr\" href=\"https://github.com/acme/widget/pull/7\">#7</a> <span class=\"rp-nav-title\">Rename the helper</span>" "$PAGE"'
 outline_hrefs() { grep -o '<ol class="am-outline-list">.*</ol>' "$PAGE" | grep -o 'href="#panel-[A-Z]*"' | paste -sd ' ' -; }
@@ -103,7 +103,11 @@ assert "method notes come first in the notes" 'grep -A2 -xF "## How this review 
 assert "page text stays text" 'grep -qF "&lt;/script&gt;&lt;!--" "$PAGE"'
 assert "builds with the system python too (3.9 on macOS)" '! [ -x /usr/bin/python3 ] || /usr/bin/python3 "$BUILD" "$REVIEW" "$REPO" >/dev/null'
 
-assert "page uses the bundled Night Shift theme" 'grep -q "doc · night-shift ·" <<<"$OUT"'
+assert "page uses the bundled GitHub theme" 'grep -q "doc · github ·" <<<"$OUT" && grep -qF "<html lang=\"en\" data-theme=\"github\"" "$PAGE"'
+assert "theme picker has one option and is hidden" '[ "$(grep -F "<select data-am=\"theme\">" "$PAGE" | grep -o "<option " | wc -l | tr -d " ")" = 1 ] && grep -qF "<label class=\"am-pick\" hidden>" "$PAGE" && grep -qF ".am-pick[hidden] { display: none; }" "$PAGE"'
+assert "page carries no other theme" '! grep -qE "<option value=\"(blueprint|shadcn|paper|night-shift)\"" "$PAGE"'
+assert "page CSS has the Primer light and dark colors" 'grep -qF "#0969da" "$PAGE" && grep -qF "#0d1117" "$PAGE"'
+assert "mode picker stays" 'grep -qF "<label class=\"am-pick\">Mode<select data-am=\"mode\">" "$PAGE"'
 assert "version 1 has no What changed panel" '! grep -q "^## What changed" "$D"'
 assert "version 1 is kept in history" '[ -f "$REVIEW/history/v1.page.json" ] && [ -f "$REVIEW/history/v1.html" ] && grep -qxF "VERSION=1" <<<"$OUT"'
 

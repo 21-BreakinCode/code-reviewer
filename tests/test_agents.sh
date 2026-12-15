@@ -107,7 +107,7 @@ assert "page builder carries the prior round" 'grep -q "Carry over the last revi
 K="$ROOT/commands/clean.md"
 assert "clean lists before it deletes" 'grep -qxF "bash \${CLAUDE_PLUGIN_ROOT}/lib/clean-reviews.sh" "$K" && grep -qF "clean-reviews.sh --delete MERGED" "$K"'
 assert "clean asks first" 'grep -q "AskUserQuestion" "$K"'
-assert "Night Shift theme is bundled" 'jq -e ".label.en == \"Night Shift\"" "$ROOT/lib/themes/night-shift.json" >/dev/null'
+assert "GitHub theme is bundled" 'jq -e ".label.en == \"GitHub\"" "$ROOT/lib/themes/github.json" >/dev/null && [ ! -e "$ROOT/lib/themes/night-shift.json" ]'
 assert "bundled font license ships" 'grep -q "SIL OPEN FONT LICENSE" "$ROOT/lib/am-OFL-Bangers.txt" && grep -q "v0.6.4" "$ROOT/lib/am.LICENSE"'
 
 echo "Test: no cross-plugin references (plugin-rules §2)"
