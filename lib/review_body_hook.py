@@ -122,7 +122,12 @@ def body_flag(args):
     """Return (kind, text, has_expansion) of the last body flag, or None."""
     found = None
     for position, (word, has_expansion) in enumerate(args):
-        name, equals, inline_value = word.partition('=') if word.startswith('--') else (word, '', '')
+        if word.startswith('--'):
+            name, equals, inline_value = word.partition('=')
+        elif word[:2] in BODY_TEXT_FLAGS + BODY_FILE_FLAGS and len(word) > 2:
+            name, equals, inline_value = word[:2], '=', word[2:]  # attached short form: -bText, -Ffile
+        else:
+            name, equals, inline_value = word, '', ''
         if name not in BODY_TEXT_FLAGS + BODY_FILE_FLAGS:
             continue
         if equals:
