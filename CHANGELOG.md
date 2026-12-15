@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.5.0 — 2026-12-16
+
+- **feat:** the review page has one fixed style: GitHub page colors (Primer), in light and dark mode, from `lib/themes/github.json`. The page carries no other theme, and the toolbar hides the theme picker. The mode picker stays. The Night Shift theme is removed.
+- **feat:** each finding has a `Why:` line that answers "It works today, so why change it?". It names the principle that puts the fix there and the cost of keeping the code. The orchestrator writes it as `why` in `findings.json`, the page shows it as "Why it matters", and the posted review gives one why sentence per finding.
+- **feat:** the orchestrator reconciles the fixes of different reviewers. Fixes that apply in order merge into one finding. Fixes that exclude each other stay as two findings marked `(reviewers disagree)`. The report has a `Fix conflicts:` line.
+- **feat:** the ops reviewer treats a log, a metric, or an alert as a way to see a failure, not to handle it. An abnormal API case answered with 200 is a finding about the HTTP response.
+
 ## 3.4.0 — 2026-12-15
 
 - **feat:** a hook checks the body of `gh pr review` and `gh pr comment` before Claude posts it. The body can have only the sections `## Blocker`, `## Suggestion`, and `## Nit`, in that order, each once, with no text before the first section and no Claude Code footer. A body that breaks a rule, or that the hook cannot read, stops the post with the reason. An empty body passes.

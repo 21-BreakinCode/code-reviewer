@@ -101,7 +101,7 @@ CONTEXT=<user context>
 PRIOR_DIR=
 ```
 
-It writes `page.json`, builds the page with the bundled am CLI, a fork of answer-me-with-html, and the Night Shift theme, and returns `PAGE_FILE=<path>`. If it returns `error: ...`, show the error and stop. The report above is then the full result.
+It writes `page.json`, builds the page with the bundled am CLI, a fork of answer-me-with-html, and the GitHub theme, and returns `PAGE_FILE=<path>`. If it returns `error: ...`, show the error and stop. The report above is then the full result.
 
 Open the page: `open "<PAGE_FILE>"` on macOS, `xdg-open "<PAGE_FILE>"` on Linux. Give the user the path as a `file://` link, and tell them: "Read the page from the top. It shows the architecture before and after the PR, then each finding with its evidence. Answer the questions on the page, press Reply, and paste the reply here."
 
