@@ -88,25 +88,30 @@ MERGED_TREE=<tree id>    (correctness-reviewer only, if MERGED_TREE is set)
 ## Phase 5: Merge
 
 1. Collect the findings. An agent that returned `none` has a count of 0. An agent that returned `error: ...`, failed, or returned nothing counts as `error`. Show it as `<agent>=error` in the Agents line.
-2. If two findings share `file:line` and the same root cause, merge them. The higher severity wins, and the tag keeps both sources, for example `[correctness:edge-case + policy:pitfall-repeat]`. Two different defects on one line stay as two findings. A merged finding keeps the `Ref:` lines of both.
-3. If the drift check lists conflicts, add this finding:
+2. If two findings share `file:line` and the same root cause, merge them. The higher severity wins, and the tag keeps both sources, for example `[correctness:edge-case + policy:pitfall-repeat]`. Two different defects on one line stay as two findings. A merged finding keeps the `Ref:` and `Why:` lines of both.
+3. Reconcile the fixes. Each reviewer sees only its own scope, so two fixes can pull against each other. For example, simplicity asks to move `lib/report.py` to `app/report/report.py`, and test keeps a test that imports `lib.report`. Compare each pair of fixes that touch the same file or symbol, or a path that one fix moves or renames.
+   - If the fixes apply in order, merge them into one finding. Write the steps in the order they apply, and make the later step use the result of the earlier one. In the example, the fix moves the file first, then changes the test import to `app.report`. The finding keeps both tags, the `Ref:` and `Why:` lines of both, and the higher severity.
+   - If the fixes exclude each other, keep both findings. End each claim with `(reviewers disagree)`, and put both options in each `Fix:` line, so the author picks one.
+   - A finding that conflicts with no other fix stays as it is. Keep the ids of the findings you merged or marked for the `Fix conflicts:` line of the report.
+4. If the drift check lists conflicts, add this finding:
 
 ```
 - [drift:conflict] The PR conflicts with the latest <base branch> in <N> files: <paths>
   File: <first conflicted path>:1
   Evidence: <first conflicted path>
   Ref: merge-tree
+  Why: GitHub cannot merge the PR until the <N> files are resolved, and the resolve can change the code that this review read.
   Fix: Merge or rebase the latest <base branch> into the PR branch, then resolve the <N> files.
   Severity: important
 ```
 
-4. Write the findings with the Write tool to `<REVIEW_DIR>/findings.json`, as a JSON array with the most severe first. Each finding is one object:
+5. Write the findings with the Write tool to `<REVIEW_DIR>/findings.json`, as a JSON array with the most severe first. Each finding is one object:
 
 ```json
-{"id": "migration-lock-timeout", "severity": "important", "sources": ["ops:migration"], "file": "<path>", "line": 25, "summary": "<one-line claim>", "evidence": "<Evidence line>", "refs": ["<Ref value>"], "fix": "<Fix line>"}
+{"id": "migration-lock-timeout", "severity": "important", "sources": ["ops:migration"], "file": "<path>", "line": 25, "summary": "<one-line claim>", "evidence": "<Evidence line>", "refs": ["<Ref value>"], "why": "<Why line>", "fix": "<Fix line>"}
 ```
 
-   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. When `PRIOR_FINDINGS` has a path, read that file first. If a finding is the same problem as a prior finding, at the same code, give it the prior id. The page then shows the earlier answers of the user for it. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Then run:
+   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. When `PRIOR_FINDINGS` has a path, read that file first. If a finding is the same problem as a prior finding, at the same code, give it the prior id. The page then shows the earlier answers of the user for it. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Copy the `Why:` line into `why`. A merged finding joins its `Why:` lines into one `why`, in the order of its tags. Then run:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/lib/check-diff-coverage.sh validate <PR_NUMBER> "<REVIEW_DIR>/findings.json"
@@ -114,7 +119,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/lib/check-diff-coverage.sh validate <PR_NUMBER> "<REV
 
    Tag each finding with `flag: "unverified location"` as `(unverified location)`. Keep it.
 
-5. Set the verdict:
+6. Set the verdict:
 
 ```
 any critical      ──→ REQUEST_CHANGES
@@ -136,6 +141,7 @@ Emit exactly this shape. Leave out a findings section that has no entries.
 > Agents: correctness=<n|error> test=<n|error> security=<n|error> ops=<n|error> simplicity=<n|error> policy=<n|off|error>
 > Policy: on (<POLICY_DIR>): <Coverage line from policy-reviewer>
 > Base drift: <base branch> <sha7>: <N> conflicted files | <base branch> <sha7>: merges cleanly | off: <DRIFT_OFF_REASON>
+> Fix conflicts: none | <n> reconciled: <finding ids>
 > Review files: <REVIEW_DIR> (repo <REPO_ROOT>)
 
 ## Findings

@@ -6,7 +6,7 @@ usage: build-review-page.py <review-dir> <repo-root>
 Reads pr.json, pr.diff, findings.json, report.md, drift.json and page.json from
 <review-dir>. Every evidence ref is pulled from git, so no code on the page is
 typed by hand. Writes the answer-me-with-html draft <review-dir>/pr<N>-review.md,
-renders it with the bundled lib/am.mjs and the Night Shift theme to
+renders it with the bundled lib/am.mjs and the GitHub theme to
 <review-dir>/pr<N>-review.html, keeps a copy of each page version in
 <review-dir>/history/, and prints PAGE_FILE=<path>. On bad input it prints one
 "error: ..." line per problem and exits 1.
@@ -28,7 +28,7 @@ from pathlib import Path
 
 LIB_DIR = Path(__file__).resolve().parent
 AM_CLI = LIB_DIR / 'am.mjs'
-THEME_NAME = 'night-shift'
+THEME_NAME = 'github'
 THEME_FILE = LIB_DIR / 'themes' / f'{THEME_NAME}.json'
 NAVBAR_CSS = LIB_DIR / 'review-navbar.css'
 NAVBAR_JS = LIB_DIR / 'review-navbar.js'
@@ -831,7 +831,7 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
 
 
 def render_page(draft_file, page_file):
-    """Run the bundled am CLI with the Night Shift theme. Its settings and state stay in the review dir, with no update check."""
+    """Run the bundled am CLI with the GitHub theme, the only theme on the page. Its settings and state stay in the review dir, with no update check."""
     am_home = draft_file.parent / '.am'
     (am_home / 'themes').mkdir(parents=True, exist_ok=True)
     shutil.copyfile(THEME_FILE, am_home / 'themes' / THEME_FILE.name)

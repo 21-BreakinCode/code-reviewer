@@ -51,6 +51,17 @@ assert "orchestrator writes findings with ids and refs" 'grep -q "\"id\": .*\"re
 assert "orchestrator writes report.md and pr.json" 'grep -qF "<REVIEW_DIR>/report.md" "$O" && grep -qF "/pr.json" "$O"'
 assert "orchestrator never prints the gh token" 'grep -qF "Never print the token" "$O"'
 
+echo "Test: why and fix reconcile"
+assert "contract finding has a Why line between Ref and Fix" 'grep -A1 "^  Ref: <evidence ref>" "$CONTRACT" | grep -q "^  Why: <" && grep -A1 "^  Why: <" "$CONTRACT" | grep -q "^  Fix: <"'
+assert "contract drops a finding with no cost of keeping the code" 'grep -qF "Every finding has a \`Why:\` line" "$CONTRACT" && grep -qF "It works today, so why change it?" "$CONTRACT"'
+assert "orchestrator writes why into findings.json" 'grep -qF "\"why\": \"<Why line>\"" "$O" && grep -qF "Copy the \`Why:\` line into \`why\`" "$O"'
+assert "drift finding has a Why line" 'grep -A1 "^  Ref: merge-tree" "$O" | grep -q "^  Why: "'
+assert "orchestrator reconciles the fixes" 'grep -qF "Reconcile the fixes" "$O" && grep -qF "(reviewers disagree)" "$O"'
+assert "report has a Fix conflicts line" 'grep -qF "> Fix conflicts: none | <n> reconciled: <finding ids>" "$O"'
+assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "A log, a metric, or an alert only shows a failure" "$A/ops-reviewer.md" && grep -qF "changes the HTTP status and body, not a metric" "$A/ops-reviewer.md"'
+assert "page builder takes Why it matters from why" 'grep -qF "Take it from the \`why\` of the finding" "$A/review-page-builder.md"'
+assert "reply loop posts one why sentence per finding" 'grep -qF "one sentence on why the change is worth it" "$ROOT/references/reply-loop.md"'
+
 echo "Test: evidence refs (review page)"
 assert "contract finding format has Ref lines" 'grep -q "^  Ref: <evidence ref>" "$CONTRACT"'
 for form in '`code <path>:<start>-<end>`' '`diff <path> "<text>"`' '`grep [-w]' '`merge-tree`' '@merged'; do
@@ -107,7 +118,7 @@ assert "page builder carries the prior round" 'grep -q "Carry over the last revi
 K="$ROOT/commands/clean.md"
 assert "clean lists before it deletes" 'grep -qxF "bash \${CLAUDE_PLUGIN_ROOT}/lib/clean-reviews.sh" "$K" && grep -qF "clean-reviews.sh --delete MERGED" "$K"'
 assert "clean asks first" 'grep -q "AskUserQuestion" "$K"'
-assert "Night Shift theme is bundled" 'jq -e ".label.en == \"Night Shift\"" "$ROOT/lib/themes/night-shift.json" >/dev/null'
+assert "GitHub theme is bundled" 'jq -e ".label.en == \"GitHub\"" "$ROOT/lib/themes/github.json" >/dev/null && [ ! -e "$ROOT/lib/themes/night-shift.json" ]'
 assert "bundled font license ships" 'grep -q "SIL OPEN FONT LICENSE" "$ROOT/lib/am-OFL-Bangers.txt" && grep -q "v0.6.4" "$ROOT/lib/am.LICENSE"'
 
 echo "Test: no cross-plugin references (plugin-rules §2)"
