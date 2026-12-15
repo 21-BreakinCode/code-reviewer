@@ -62,6 +62,7 @@ SUGGESTED_CALL = {'critical': 'Block', 'important': 'Block', 'suggestion': 'Sugg
 CALL_OPTIONS = (
     ('Block', 'must change before merge'),
     ('Suggest', 'post as a suggestion'),
+    ('Nit', 'post as a nit'),
     ('Skip', 'do not mention it'),
     ('Discuss', 'talk it over with Claude first'),
 )

@@ -19,7 +19,7 @@ Write the reply unchanged to `<REVIEW_DIR>/replies/v<v>.md` with the Write tool.
 
 The reply lists each question as `<n>. [<panel>] <question>`, and its answer on the next line after an arrow:
 
-- `[<finding id>] Your call on this finding?`: Block, Suggest, Skip, or Discuss.
+- `[<finding id>] Your call on this finding?`: Block, Suggest, Nit, Skip, or Discuss.
 - `[<finding id>] Which fix?`: the fix id and its label. A finding with one fix has no such question. It uses fix `a`.
 - `[review] GitHub action?`: Request changes, Comment, Approve, or Hold.
 - `[review] Who posts the review?`: "Claude after my OK" or "Me".
@@ -38,7 +38,7 @@ A comment can ask a question, for example "Why is this a Block?" or "Is this cal
 Edit `<REVIEW_DIR>/page.json`:
 
 - `version`: the current version plus 1.
-- `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Skip|Discuss>", "fix": "<fix id>"}`. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
+- `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Nit|Skip|Discuss>", "fix": "<fix id>"}`. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
 - `thread`: add one entry for each question from Step 2: `{"version": <v>, "finding": "<finding id>", "question": "<the text of the user, unchanged>", "answer": "<your answer>"}`. If the comment is not on a finding panel, leave out `finding`. Keep the earlier entries.
 - `changes`: replace the list with what this version changes, one short sentence each. Name the decisions that you recorded, the questions that you answered, and each edit of the page text. The builder adds the finding ids that were added, removed, or changed.
 - Keep every finding id. Write every text in simple English, as `agents/review-page-builder.md` says.
@@ -58,13 +58,14 @@ Tell the user to reload the page. The top panel "What changed since version <v>"
 1. If the GitHub action is Hold, post nothing. Tell the user that the review stays in `REVIEW_DIR`, and stop.
 2. If a finding has no call, or the call Discuss, talk it over in the chat. The user can answer on the page again, or in the chat. Record answers from the chat in `decisions` too, and make a new page version.
 3. If the GitHub action or the poster has no answer, ask with `AskUserQuestion`.
-4. When each finding has Block, Suggest, or Skip, and no question is open, continue with Step 5.
+4. When each finding has Block, Suggest, Nit, or Skip, and no question is open, continue with Step 5.
 
 ## Step 5: Draft the review
 
 - The event: Request changes is `--request-changes`, Comment is `--comment`, and Approve is `--approve`.
-- The body: one line on what is done well. In round 2 or later, then "Since the last review", with the follow-up rows of `page.json`: what is fixed, and what is still open. Then "Before merge" with the Block findings, and "Suggestions" with the Suggest findings. Leave out the Skip findings.
-- Each finding: its title, a link to `<repo url>/blob/<headRefOid>/<file>#L<line>`, and the chosen fix. If the steps of the fix help, add them.
+- The body has only these sections, in this order: `## Blocker` with the Block findings, `## Suggestion` with the Suggest findings, and `## Nit` with the Nit findings. Leave out a section with no findings, and leave out the Skip findings. Write no text before the first section, no other heading, and no Claude Code footer. The hook `lib/review_body_hook.py` denies a `gh pr review` or `gh pr comment` body that breaks these rules.
+- Each finding is one numbered item: a bold claim, then a short link, then the fix. The link text is the file name with the line on the first use of a file, for example `[handler.go#L211](<repo url>/blob/<headRefOid>/<path>#L211)`, and `[L160](...)` for a later line of the same file. If the steps of the fix help, add them as sub-bullets.
+- With no finding to post, the body is empty. Then Approve posts with no `--body-file`, and Comment or Request changes needs a finding first.
 - Write the body in simple English to `<REVIEW_DIR>/review-body.md`, and show it in the chat in full.
 
 Ask for approval with `AskUserQuestion`: "Post it", "Change it first", or "Do not post". Never post without approval. For "Change it first", change the draft and ask again. For "Do not post", stop.
