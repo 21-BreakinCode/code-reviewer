@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.1 — 2026-12-15
+
+- **fix:** the review page has an opaque top bar behind the toolbar. Text that scrolls up now hides under the bar, and no longer shows in the gap above a sticky finding head.
+
 ## 3.2.0 — 2026-12-15
 
 - **feat:** each finding's head on the review page (its key, title, and comment button) stays at the top while you read that finding, and leaves with it.

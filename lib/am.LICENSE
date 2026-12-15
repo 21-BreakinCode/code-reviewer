@@ -1,6 +1,6 @@
 am.mjs is this plugin's fork of answer-me-with-html v0.6.4,
 https://github.com/QingYunA/answer-me-with-html, skills/answer-me-with-html/scripts/am.mjs.
-The fork adds the sticky panel head, syntax colors in code blocks, and the
+The fork adds the sticky panel head, the opaque top bar, syntax colors in code blocks, and the
 add= code block setting. Thanks to QingYunA for the project and its ideas.
 Its MIT license follows. am.mjs embeds the Bangers font. The SIL Open Font
 License 1.1 of that font is in am-OFL-Bangers.txt.

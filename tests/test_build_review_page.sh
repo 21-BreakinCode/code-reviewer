@@ -77,6 +77,11 @@ assert "code ref marks the lines the PR added" 'grep -qF "hl=5-6 add=6" "$D" && 
 assert "page colors code tokens" 'grep -qF "<span class=\"am-tk-kw\">def</span>" "$PAGE" && grep -qF "<span class=\"am-tk-str\">&quot;total:&quot;</span>" "$PAGE" && grep -qF "<span class=\"am-tk-com\"># still the old name</span>" "$PAGE"'
 assert "code ref shows the PR-added line in green" 'grep -qF "am-ln am-ln--hl am-ln--add\" data-n=\"6\"" "$PAGE"'
 assert "finding head is sticky" 'grep -qF "position: sticky; top: 52px" "$PAGE" && grep -qF ".am-panel { overflow: clip; }" "$PAGE"'
+assert "top bar is opaque and stacks between rail and toolbar" \
+  'grep -qF "body::before { content: \"\"; position: fixed; inset: 0 0 auto; height: 52px; z-index: 9; background: var(--bg);" "$PAGE" &&
+   grep -qF "position: sticky; top: 52px; z-index: 4;" "$PAGE" && grep -qF ".am-toc { position: sticky; top: 72px; height: 0; z-index: 5;" "$PAGE" &&
+   grep -qF "position: fixed; top: 12px; inset-inline-end: 12px; z-index: 10;" "$PAGE"'
+assert "top bar is hidden in print" 'grep -A3 -xF "@media print {" "$PAGE" | grep -qF "body::before { display: none; }"'
 assert "diff ref writes a true hunk header" 'grep -A1 -F "diff view=inline file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
 assert "diff ref shows the removed line" 'grep -qxF -- "-def old_helper(value):" "$D"'
 assert "grep ref on the test merge finds the new caller" 'grep -qxF "caller.py:1:from app import old_helper" "$D"'
