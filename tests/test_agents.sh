@@ -92,6 +92,7 @@ assert "reply loop never posts without approval" 'grep -q "Never post without ap
 assert "reply loop records the post for re-review" 'grep -qF "posted.json" "$L"'
 H="$ROOT/hooks/hooks.json"
 assert "reply hook is registered" 'jq -e ".hooks.UserPromptSubmit[0].hooks[0].command | test(\"lib/reply_hook.py\")" "$H" >/dev/null'
+assert "review body hook is registered on Bash" 'jq -e ".hooks.PreToolUse[0].matcher == \"Bash\" and (.hooks.PreToolUse[0].hooks[0].command | test(\"lib/review_body_hook.py\"))" "$H" >/dev/null'
 
 echo "Test: re-review and clean"
 R="$ROOT/commands/re-review.md"

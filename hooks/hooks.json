@@ -1,5 +1,5 @@
 {
-  "description": "When you paste a reply from a code-reviewer review page, tell Claude which stored review it belongs to, so the reply works after /compact too.",
+  "description": "When you paste a reply from a code-reviewer review page, tell Claude which stored review it belongs to, so the reply works after /compact too. Before Claude posts a PR review or a PR comment with gh, deny a body that is not in the review style: only ## Blocker, ## Suggestion, ## Nit, and no Claude Code footer.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -8,6 +8,18 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/reply_hook.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/review_body_hook.py\"",
             "timeout": 5
           }
         ]
