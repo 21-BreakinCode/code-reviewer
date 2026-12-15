@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.0 — 2026-12-15
+
+- **feat:** the review page has a sticky navbar, in the style of a GitHub pull request page. It shows the PR number, title, and branches, and one tab for each panel. The tab of the panel you read gets an accent line. The tabs replace the side outline rail.
+- **fix:** text that scrolls up hides under the opaque navbar, and no longer shows in the gap above a sticky finding head.
+
 ## 3.2.0 — 2026-12-15
 
 - **feat:** each finding's head on the review page (its key, title, and comment button) stays at the top while you read that finding, and leaves with it.

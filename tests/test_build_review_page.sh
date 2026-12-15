@@ -77,6 +77,16 @@ assert "code ref marks the lines the PR added" 'grep -qF "hl=5-6 add=6" "$D" && 
 assert "page colors code tokens" 'grep -qF "<span class=\"am-tk-kw\">def</span>" "$PAGE" && grep -qF "<span class=\"am-tk-str\">&quot;total:&quot;</span>" "$PAGE" && grep -qF "<span class=\"am-tk-com\"># still the old name</span>" "$PAGE"'
 assert "code ref shows the PR-added line in green" 'grep -qF "am-ln am-ln--hl am-ln--add\" data-n=\"6\"" "$PAGE"'
 assert "finding head is sticky" 'grep -qF "position: sticky; top: 52px" "$PAGE" && grep -qF ".am-panel { overflow: clip; }" "$PAGE"'
+assert "navbar comes right after body" 'grep -A1 -xF "<body>" "$PAGE" | grep -q "^<header class=\"rp-nav\""'
+assert "navbar names the PR" 'grep -qF "<a class=\"rp-nav-pr\" href=\"https://github.com/acme/widget/pull/7\">#7</a> <span class=\"rp-nav-title\">Rename the helper</span>" "$PAGE"'
+outline_hrefs() { grep -o '<ol class="am-outline-list">.*</ol>' "$PAGE" | grep -o 'href="#panel-[A-Z]*"' | paste -sd ' ' -; }
+tab_hrefs() { grep -o '<nav class="rp-nav-tabs".*</nav>' "$PAGE" | grep -o 'href="#panel-[A-Z]*"' | paste -sd ' ' -; }
+assert "navbar has one tab for each outline link" '[ -n "$(outline_hrefs)" ] && [ "$(tab_hrefs)" = "$(outline_hrefs)" ]'
+assert "navbar is sticky and hides the side rail" 'grep -qF ".rp-nav { position: sticky; top: 0;" "$PAGE" && grep -qF ".am-toc { display: none !important; }" "$PAGE"'
+assert "navbar is hidden in print" 'grep -qF "@media print { .rp-nav { display: none !important; } }" "$PAGE"'
+assert "navbar script marks the current tab" 'grep -qF "rp-nav-tabs" "$PAGE" && grep -qF "aria-current" <(grep -A40 -F "<script data-rp-nav>" "$PAGE")'
+NAV_HASH="$( { printf '\n'; cat "$DIR/../lib/review-navbar.js"; } | openssl dgst -sha256 -binary | openssl base64 -A)"
+assert "page CSP allows the navbar script" 'grep -qF "script-src '"'"'sha256-$NAV_HASH'"'"'" "$PAGE"'
 assert "diff ref writes a true hunk header" 'grep -A1 -F "diff view=inline file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
 assert "diff ref shows the removed line" 'grep -qxF -- "-def old_helper(value):" "$D"'
 assert "grep ref on the test merge finds the new caller" 'grep -qxF "caller.py:1:from app import old_helper" "$D"'
