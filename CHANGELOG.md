@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.2.0 — 2026-12-15
+
+- **feat:** each finding's head on the review page (its key, title, and comment button) stays at the top while you read that finding, and leaves with it.
+- **feat:** code blocks and diff blocks color keywords, strings, comments, and numbers. A code ref marks the lines that the PR added in green, through the new `add=` code block setting.
+- **refactor:** `lib/am.mjs` is now this plugin's fork of answer-me-with-html v0.6.4. `lib/am.LICENSE` keeps the MIT license, and the README credits the project.
+
 ## 3.1.0 — 2026-12-01
 
 - **feat:** the review page always uses the Night Shift theme, bundled in `lib/themes/night-shift.json`. Diff evidence uses the inline view: a changed line shows its removed and added words in one row.
