@@ -111,7 +111,7 @@ MERGED_TREE=<tree id>    (correctness-reviewer only, if MERGED_TREE is set)
 {"id": "migration-lock-timeout", "severity": "important", "sources": ["ops:migration"], "file": "<path>", "line": 25, "summary": "<one-line claim>", "evidence": "<Evidence line>", "refs": ["<Ref value>"], "why": "<Why line>", "fix": "<Fix line>"}
 ```
 
-   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. When `PRIOR_FINDINGS` has a path, read that file first. If a finding is the same problem as a prior finding, at the same code, give it the prior id. The page then shows the earlier answers of the user for it. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Copy the `Why:` line into `why`. Then run:
+   `id` is a short kebab-case name of the problem, unique in the file. The review page saves the user's choices under it, so the id never changes after this step. When `PRIOR_FINDINGS` has a path, read that file first. If a finding is the same problem as a prior finding, at the same code, give it the prior id. The page then shows the earlier answers of the user for it. `sources` lists each `<agent>:<tag>` of the finding. Copy each `Ref:` value unchanged as one `refs` item. Copy the `Why:` line into `why`. A merged finding joins its `Why:` lines into one `why`, in the order of its tags. Then run:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/lib/check-diff-coverage.sh validate <PR_NUMBER> "<REVIEW_DIR>/findings.json"
