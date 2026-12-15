@@ -12,6 +12,9 @@ renders it with the bundled lib/am.mjs and the Night Shift theme to
 "error: ..." line per problem and exits 1.
 """
 
+import base64
+import hashlib
+import html
 import itertools
 import json
 import os
@@ -27,6 +30,8 @@ LIB_DIR = Path(__file__).resolve().parent
 AM_CLI = LIB_DIR / 'am.mjs'
 THEME_NAME = 'night-shift'
 THEME_FILE = LIB_DIR / 'themes' / f'{THEME_NAME}.json'
+NAVBAR_CSS = LIB_DIR / 'review-navbar.css'
+NAVBAR_JS = LIB_DIR / 'review-navbar.js'
 CONTEXT_LINES = 2
 MAX_REF_LINES = 60
 MAX_DIFF_ROWS = 80
@@ -841,6 +846,36 @@ def render_page(draft_file, page_file):
     return output
 
 
+def add_navbar(page_file, pr):
+    """Put the GitHub-style navbar right after <body>: the PR line, then one tab for each link of the rendered outline."""
+    page = page_file.read_text(encoding='utf-8')
+    script = '\n' + NAVBAR_JS.read_text(encoding='utf-8')
+    outline = re.search(r'<ol class="am-outline-list">(.*?)</ol>', page, re.DOTALL)
+    tabs = ''.join(
+        f'<a class="rp-tab" href="{href}" aria-current="false"><span class="rp-tab-key">{key}</span>'
+        f'<span class="rp-tab-text" title="{text}">{text}</span></a>'
+        for href, key, text in re.findall(r'<a href="(#[^"]+)">([^<]*?) · ([^<]*)</a>', outline.group(1) if outline else '')
+    )
+    navbar = (
+        '<header class="rp-nav"><div class="rp-nav-row">'
+        f'<a class="rp-nav-pr" href="{html.escape(pr["url"])}">#{pr["number"]}</a> '
+        f'<span class="rp-nav-title">{html.escape(pr["title"])}</span> '
+        f'<span class="rp-nav-branch">{html.escape(pr["target"])} &lt;- {html.escape(pr["branch"])}</span></div>'
+        f'<nav class="rp-nav-tabs" aria-label="Panels">{tabs}</nav></header>\n'
+        f'<style data-rp-nav>\n{NAVBAR_CSS.read_text(encoding="utf-8")}</style>\n'
+    )
+    # The am page allows only the scripts its CSP names by hash, so the navbar script adds its own hash.
+    script_hash = base64.b64encode(hashlib.sha256(script.encode('utf-8')).digest()).decode('ascii')
+    page, csp_count = re.subn(r"script-src ", f"script-src 'sha256-{script_hash}' ", page, count=1)
+    if not csp_count:
+        raise PageError(f'{page_file} has no script-src in its CSP, so the navbar script has no place')
+    if page.count('<body>\n') != 1 or page.count('</body>') != 1:
+        raise PageError(f'{page_file} has no single <body> and </body>, so the navbar has no place')
+    # The script goes last: it reads the panels, which do not exist yet right after <body>.
+    page = page.replace('<body>\n', f'<body>\n{navbar}').replace('</body>', f'<script data-rp-nav>{script}</script>\n</body>')
+    page_file.write_text(page, encoding='utf-8')
+
+
 def build(review_dir, repo):
     pr = read_pr(review_dir / 'pr.json')
     if git(repo, 'cat-file', '-e', f'{pr["head"]}^{{commit}}', allowed_codes=(0, 1, 128)).returncode:
@@ -886,6 +921,7 @@ def build(review_dir, repo):
     draft = render_draft(review, findings, page, verdict, snippets, previous, round_number)
     draft_file.write_text(draft, encoding='utf-8')
     am_output = render_page(draft_file, page_file)
+    add_navbar(page_file, pr)
     history_dir.mkdir(exist_ok=True)
     shutil.copyfile(review_dir / 'page.json', history_dir / f'v{version}.page.json')
     shutil.copyfile(page_file, history_dir / f'v{version}.html')

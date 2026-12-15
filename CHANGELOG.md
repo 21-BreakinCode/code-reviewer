@@ -1,8 +1,9 @@
 # Changelog
 
-## 3.2.1 — 2026-12-15
+## 3.3.0 — 2026-12-15
 
-- **fix:** the review page has an opaque top bar behind the toolbar. Text that scrolls up now hides under the bar, and no longer shows in the gap above a sticky finding head.
+- **feat:** the review page has a sticky navbar, in the style of a GitHub pull request page. It shows the PR number, title, and branches, and one tab for each panel. The tab of the panel you read gets an accent line. The tabs replace the side outline rail.
+- **fix:** text that scrolls up hides under the opaque navbar, and no longer shows in the gap above a sticky finding head.
 
 ## 3.2.0 — 2026-12-15
 
