@@ -15,15 +15,15 @@ commit_all() { git_q -C "$REPO" add -A && git_q -C "$REPO" commit -q -m "$1"; }
 # which still calls old_helper: a clean merge that breaks at run time.
 REPO="$T/repo"
 git_q init -q -b main "$REPO"
-printf 'def old_helper(value):\n    return value * 2\n\n\ndef total(values):\n    return sum(old_helper(v) for v in values)\n' > "$REPO/app.py"
+printf 'def old_helper(value):\n    return value * 2  # twice\n\n\ndef total(values):\n    return sum(old_helper(v) for v in values)\n' > "$REPO/app.py"
 commit_all base
 MERGE_BASE="$(git -C "$REPO" rev-parse HEAD)"
 git_q -C "$REPO" switch -q -c pr
-printf 'def double(value):\n    return value * 2\n\n\ndef total(values):\n    return sum(double(v) for v in values)\n' > "$REPO/app.py"
+printf 'def double(value):\n    return value * 2  # twice\n\n\ndef total(values):\n    return sum(double(v) for v in values)\n' > "$REPO/app.py"
 commit_all rename
 HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
 git_q -C "$REPO" switch -q main
-printf 'from app import old_helper\n\nprint(old_helper(3))\n' > "$REPO/caller.py"
+printf 'from app import old_helper\n\nprint("total:", old_helper(3))  # still the old name\n' > "$REPO/caller.py"
 commit_all caller
 LATEST_BASE="$(git -C "$REPO" rev-parse HEAD)"
 
@@ -72,7 +72,11 @@ assert "claims carry their check" 'grep -qxF -- "- **FACT, read, not run:** The 
 
 assert "code ref copies the real lines with context" \
   'grep -A4 -F "py title=\"app.py L5-6 at the PR head" "$D" | tail -2 | paste -sd "|" - | grep -qxF "def total(values):|    return sum(double(v) for v in values)"'
-assert "code ref numbers and marks the cited lines" 'grep -qF "py title=\"app.py L5-6 at the PR head ${HEAD_SHA:0:7}\" start=3 hl=5-6" "$D"'
+assert "code ref numbers and marks the cited lines" 'grep -qxF "\`\`\`py title=\"app.py L5-6 at the PR head ${HEAD_SHA:0:7}\" start=3 hl=5-6 add=6" "$D"'
+assert "code ref marks the lines the PR added" 'grep -qF "hl=5-6 add=6" "$D" && ! grep -qF "caller.py L1-3 at the test merge of" <(grep -F "add=" "$D")'
+assert "page colors code tokens" 'grep -qF "<span class=\"am-tk-kw\">def</span>" "$PAGE" && grep -qF "<span class=\"am-tk-str\">&quot;total:&quot;</span>" "$PAGE" && grep -qF "<span class=\"am-tk-com\"># still the old name</span>" "$PAGE"'
+assert "code ref shows the PR-added line in green" 'grep -qF "am-ln am-ln--hl am-ln--add\" data-n=\"6\"" "$PAGE"'
+assert "finding head is sticky" 'grep -qF "position: sticky; top: 52px" "$PAGE" && grep -qF ".am-panel { overflow: clip; }" "$PAGE"'
 assert "diff ref writes a true hunk header" 'grep -A1 -F "diff view=inline file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
 assert "diff ref shows the removed line" 'grep -qxF -- "-def old_helper(value):" "$D"'
 assert "grep ref on the test merge finds the new caller" 'grep -qxF "caller.py:1:from app import old_helper" "$D"'

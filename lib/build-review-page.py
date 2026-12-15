@@ -470,9 +470,23 @@ def code_snippet(review, path, start, end, at):
         raise PageError(f'{path} has {len(lines)} lines, so line {end} does not exist')
     first, last = max(1, start - CONTEXT_LINES), min(len(lines), end + CONTEXT_LINES)
     span = f'L{start}-{end}' if end > start else f'L{start}'
+    pr_added_lines = []
+    for hunk in review.diff_hunks.get(path, []) if at == 'head' else []:  # diff line numbers match the head only
+        header, *body = hunk.rstrip('\n').split('\n')
+        hunk_start = re.match(r'^@@ -\d+(?:,\d+)? \+(\d+)', header)
+        if not hunk_start:
+            raise PageError(f'unexpected hunk header in {path}: {header}')
+        new_line = int(hunk_start.group(1))
+        for diff_line in body:
+            if diff_line.startswith('\\'):  # "\ No newline at end of file"
+                continue
+            if diff_line.startswith('+') and first <= new_line <= last:
+                pr_added_lines.append(str(new_line))
+            new_line += not diff_line.startswith('-')
+    added = f' add={",".join(pr_added_lines)}' if pr_added_lines else ''
     return {
         'info': f'{fence_language(path)} title="{path} {span} at the {place_label(review, at)}" '
-        f'start={first} hl={start}-{end}',
+        f'start={first} hl={start}-{end}{added}',
         'lines': lines[first - 1 : last],
     }
 

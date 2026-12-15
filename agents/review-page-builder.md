@@ -122,7 +122,7 @@ Write every text in simple English:
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/build-review-page.py "<REVIEW_DIR>" "<REPO_ROOT>"
 ```
 
-The builder writes an answer-me-with-html draft and renders it with the bundled `lib/am.mjs` and the Night Shift theme. If it prints `error:` lines, fix `page.json` and run it again. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
+The builder writes an answer-me-with-html draft and renders it with `lib/am.mjs`, the plugin's fork of answer-me-with-html, and the Night Shift theme. If it prints `error:` lines, fix `page.json` and run it again. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
 
 Done when: the builder prints `PAGE_FILE=`.
 
