@@ -64,7 +64,7 @@ Tell the user to reload the page. The top panel "What changed since version <v>"
 
 - The event: Request changes is `--request-changes`, Comment is `--comment`, and Approve is `--approve`.
 - The body has only these sections, in this order: `## Blocker` with the Block findings, `## Suggestion` with the Suggest findings, and `## Nit` with the Nit findings. Leave out a section with no findings, and leave out the Skip findings. Write no text before the first section, no other heading, and no Claude Code footer. The hook `lib/review_body_hook.py` denies a `gh pr review` or `gh pr comment` body that breaks these rules.
-- Each finding is one numbered item: a bold claim, then a short link, then the fix. The link text is the file name with the line on the first use of a file, for example `[handler.go#L211](<repo url>/blob/<headRefOid>/<path>#L211)`, and `[L160](...)` for a later line of the same file. If the steps of the fix help, add them as sub-bullets.
+- Each finding is one numbered item: a bold claim, then a short link, then one sentence on why the change is worth it, then the fix. Take the why sentence from the `why` of the finding in `findings.json`, or from its "Why it matters" point on the page. The link text is the file name with the line on the first use of a file, for example `[handler.go#L211](<repo url>/blob/<headRefOid>/<path>#L211)`, and `[L160](...)` for a later line of the same file. If the steps of the fix help, add them as sub-bullets.
 - With no finding to post, the body is empty. Then Approve posts with no `--body-file`, and Comment or Request changes needs a finding first.
 - Write the body in simple English to `<REVIEW_DIR>/review-body.md`, and show it in the chat in full.
 

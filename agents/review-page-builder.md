@@ -103,7 +103,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 - `findings` has one entry for each id in `findings.json`. Copy each id exactly. The page tags the questions of each finding with its id, and the reply of the user names it.
 - `arch.<side>.source` is the diagram body only, without fence lines. Write new lines as `\n`. `direction` is `LR`, `TB`, `BT`, or `RL`, and the default is `LR`. If a long chain gets too wide, use `TB`.
 - `title` names the problem, not the code. For example: "The migration can block the tasks table".
-- `points` start with "What happens" and "Why it matters". When it helps, add "Size of the work" or "Risk today".
+- `points` start with "What happens" and "Why it matters". "Why it matters" answers the author's question "It works today, so why change it?". Take it from the `why` of the finding in `findings.json`, and check it as you check a claim. If the finding has no `why`, write one from the code: the principle that puts the fix here, and the cost of keeping the code. When it helps, add "Size of the work" or "Risk today".
 - `fixes` start with the fix of the finding, then the other real options, at most six. When a fix has more than one action, give `steps`. Use the ids `a`, `b`, and `c`.
 - `glossary` defines each term on the page that a reader outside this code can miss, in one short sentence.
 - `done_well` holds one to three claims from the PR comment of the report. Check them as you check other claims.
@@ -122,7 +122,7 @@ Write every text in simple English:
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/build-review-page.py "<REVIEW_DIR>" "<REPO_ROOT>"
 ```
 
-The builder writes an answer-me-with-html draft and renders it with `lib/am.mjs`, the plugin's fork of answer-me-with-html, and the Night Shift theme. If it prints `error:` lines, fix `page.json` and run it again. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
+The builder writes an answer-me-with-html draft and renders it with `lib/am.mjs`, the plugin's fork of answer-me-with-html, and the GitHub theme, the only theme on the page. If it prints `error:` lines, fix `page.json` and run it again. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
 
 Done when: the builder prints `PAGE_FILE=`.
 
