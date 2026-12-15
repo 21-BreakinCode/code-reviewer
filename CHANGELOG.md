@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.4.0 — 2026-12-15
+
+- **feat:** a hook checks the body of `gh pr review` and `gh pr comment` before Claude posts it. The body can have only the sections `## Blocker`, `## Suggestion`, and `## Nit`, in that order, each once, with no text before the first section and no Claude Code footer. A body that breaks a rule, or that the hook cannot read, stops the post with the reason. An empty body passes.
+- **feat:** the review page offers a new call, Nit, for a finding to post under `## Nit`.
+- **docs:** the reply loop drafts the review body in the new style: numbered items, each a bold claim, a short link, and the fix.
+
 ## 3.3.0 — 2026-12-15
 
 - **feat:** the review page has a sticky navbar, in the style of a GitHub pull request page. It shows the PR number, title, and branches, and one tab for each panel. The tab of the panel you read gets an accent line. The tabs replace the side outline rail.
