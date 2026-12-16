@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.0 — 2026-12-16
 
 - **feat:** the review body hook accepts the reply of a PR author to a review. The reply is a `gh pr comment` body that starts with `## Reply to review`. Each numbered item starts with `**Fixed** in <commit>: ` or `**Not fixed**: `, then the evidence or the reason. Other text is free, but another heading or a Claude Code footer stops the post. `gh pr review` bodies keep the `## Blocker`, `## Suggestion`, and `## Nit` rule.
 
