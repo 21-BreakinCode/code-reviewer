@@ -3,6 +3,8 @@
 with `gh pr review` or `gh pr comment`, check the body against the review
 style: only the sections ## Blocker, ## Suggestion, ## Nit, in that order, each
 at most once, no text before the first section, and no Claude Code footer.
+A `gh pr comment` body that starts with ## Reply to review is an author's reply
+to a review instead: each numbered item says Fixed with a commit, or Not fixed.
 An empty body passes. A body that breaks a rule, or that the hook cannot read,
 denies the call with the reason. Any other command prints nothing.
 """
@@ -14,6 +16,7 @@ import sys
 from pathlib import Path
 
 SECTIONS = ('## Blocker', '## Suggestion', '## Nit')
+REPLY_HEADING = '## Reply to review'
 POST_SUBCOMMANDS = ('review', 'comment')
 BODY_TEXT_FLAGS = ('--body', '-b')
 BODY_FILE_FLAGS = ('--body-file', '-F')
@@ -23,12 +26,18 @@ HEREDOC_SUBSTITUTION = re.compile(
 HEREDOC_PLACEHOLDER = '__REVIEW_BODY_HEREDOC_{}__'
 HEADING = re.compile(r'^ {0,3}#{1,6}(\s|$)')
 FENCE = re.compile(r'^ {0,3}(```|~~~)')
+REPLY_ITEM = re.compile(r'^ {0,2}(\d+)[.)]\s')
+REPLY_STATUS = re.compile(r'\*\*(Fixed\*\* in [`\[]?[0-9a-f]{7,40}\b.*?|Not fixed\*\*): +\S')
 FOOTERS = (
     (re.compile(r'Generated with \[Claude Code\]', re.IGNORECASE), 'a "Generated with [Claude Code]" footer'),
     (re.compile(r'^\s*Co-Authored-By:', re.IGNORECASE | re.MULTILINE), 'a "Co-Authored-By:" footer'),
 )
 STYLE_RULE = ('Use only the sections ## Blocker, ## Suggestion, ## Nit, in that order, each at most once. '
               'Start the body with a section, use no other heading, and add no Claude Code footer.')
+REPLY_RULE = ('To answer a review of your own PR, use gh pr comment with a body that starts with "## Reply to review". '
+              'Then write one numbered item per review point: "1. **Fixed** in <commit>: <point and evidence>" or '
+              '"1. **Not fixed**: <point and reason>". Other text and "-" lists are free, but use no other heading, '
+              'no other numbered list, and no Claude Code footer.')
 READ_RULE = 'Write the body to a file and pass its literal path with --body-file, or pass literal text with --body.'
 
 
@@ -164,6 +173,28 @@ def read_body(flag, heredocs, cwd):
         raise Unreadable(f'cannot read the body file {text}: {getattr(error, "strerror", None) or error}') from error
 
 
+def footer_problems(body):
+    return [f'the body has {name}' for pattern, name in FOOTERS if pattern.search(body)]
+
+
+def reply_problems(body):
+    problems, item_count, in_fence = [], 0, False
+    for line in body.strip().splitlines()[1:]:
+        if FENCE.match(line):
+            in_fence = not in_fence
+        elif in_fence:
+            continue
+        elif HEADING.match(line):
+            problems.append(f'the heading "{line.strip()}" is not allowed in a reply')
+        elif item := REPLY_ITEM.match(line):
+            item_count += 1
+            if not REPLY_STATUS.match(line[item.end():].lstrip()):
+                problems.append(f'item {item.group(1)} does not start with "**Fixed** in <commit>: ..." or "**Not fixed**: ..."')
+    if not item_count:
+        problems.append('the reply has no numbered item')
+    return problems + footer_problems(body)
+
+
 def style_problems(body):
     if not body.strip():
         return []
@@ -185,8 +216,7 @@ def style_problems(body):
         text_before = text_before or (bool(line.strip()) and not seen_sections)
     if text_before:
         problems.insert(0, 'there is text before the first section')
-    problems += [f'the body has {name}' for pattern, name in FOOTERS if pattern.search(body)]
-    return problems
+    return problems + footer_problems(body)
 
 
 def deny_reasons(command, cwd):
@@ -194,12 +224,15 @@ def deny_reasons(command, cwd):
     reasons = []
     for subcommand, args in post_calls(split_words(command)):
         try:
-            problems = style_problems(read_body(body_flag(args), heredocs, cwd))
+            body = read_body(body_flag(args), heredocs, cwd)
         except Unreadable as error:
             reasons.append(f'code-reviewer: the hook cannot read the body of this gh pr {subcommand} call: {error}. {READ_RULE}')
             continue
+        is_reply = subcommand == 'comment' and body.strip().split('\n')[0].strip() == REPLY_HEADING
+        problems = reply_problems(body) if is_reply else style_problems(body)
         if problems:
-            reasons.append(f'code-reviewer: the gh pr {subcommand} body breaks the review style: {"; ".join(problems)}. {STYLE_RULE}')
+            style, rule = ('reply', REPLY_RULE) if is_reply else ('review', f'{STYLE_RULE} {REPLY_RULE}')
+            reasons.append(f'code-reviewer: the gh pr {subcommand} body breaks the {style} style: {"; ".join(problems)}. {rule}')
     return reasons
 
 

@@ -44,6 +44,28 @@ assert "a plain comment" 'denied "gh pr comment 7 --body \"Thanks, LGTM\""'
 assert "a deny is valid hook JSON" 'hook "gh pr comment 7 -b hi" | jq -e ".hookSpecificOutput.hookEventName == \"PreToolUse\"" >/dev/null'
 assert "the reason states the rule" 'reason "gh pr comment 7 -b hi" | grep -qF "## Blocker, ## Suggestion, ## Nit"'
 
+echo "Test: review body hook checks an author reply"
+REPLY_HEAD=$'## Reply to review\n\n'
+REPLY=$'## Reply to review\n\nOne of two points is fixed.\n\n1. **Fixed** in e9d8ea5: empty input. `parse` now returns early. Test: `test_empty`.\n   1. A nested step.\n2. **Not fixed**: the cache. It needs a schema change first.\n\nDocs: one new pitfall.\n\nVerified on e9d8ea5:\n- `make test`: 14 passed.\n- not run: the old version.'
+printf '%s\n' "$REPLY" > "$T/repo/reply.md"
+assert "a reply with an intro, items, and evidence passes" 'allowed "gh pr comment 7 --body-file reply.md"'
+assert "a reply with a linked commit passes" 'allowed "$(comment_with "${REPLY_HEAD}1. **Fixed** in [e9d8ea5](https://x/commit/e9d8ea5): the name.")"'
+assert "a reply with two commits passes" 'allowed "$(comment_with "${REPLY_HEAD}1. **Fixed** in e9d8ea5 and 85715c0: the name.")"'
+assert "a code fence in a reply does not count" 'allowed "$(comment_with "$REPLY"$'"'"'\n\n```sh\n# a comment\n1. output\n```'"'"')"'
+assert "gh pr review refuses a reply" 'reason "gh pr review 7 --comment --body-file reply.md" | grep -qF "\"## Reply to review\" is not allowed"'
+assert "a reply without the heading" 'reason "$(comment_with "${REPLY#"$REPLY_HEAD"}")" | grep -qF "To answer a review of your own PR"'
+assert "text before the reply heading" 'denied "$(comment_with "Hi. 
+
+$REPLY")"'
+assert "a reply with no numbered item" 'reason "$(comment_with "${REPLY_HEAD}All fixed.")" | grep -qF "no numbered item"'
+assert "an item with no status" 'reason "$(comment_with "$REPLY"$'"'"'\n\n3. the name: renamed.'"'"')" | grep -qF "item 3 "'
+assert "a fixed item with no commit" 'reason "$(comment_with "${REPLY_HEAD}1. **Fixed**: the name.")" | grep -qF "item 1 "'
+assert "a fixed item with no evidence" 'denied "$(comment_with "${REPLY_HEAD}1. **Fixed** in e9d8ea5")"'
+assert "a linked commit with no evidence" 'denied "$(comment_with "${REPLY_HEAD}1. **Fixed** in [e9d8ea5](https://x/commit/e9d8ea5)")"'
+assert "a not fixed item with no reason" 'denied "$(comment_with "${REPLY_HEAD}1. **Not fixed**")"'
+assert "a review section in a reply" 'reason "$(comment_with "$REPLY"$'"'"'\n\n## Nit\n\n- x'"'"')" | grep -qF "\"## Nit\" is not allowed in a reply"'
+assert "a footer in a reply" 'reason "$(comment_with "$REPLY"$'"'"'\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)'"'"')" | grep -qF "Generated with [Claude Code]"'
+
 echo "Test: review body hook reads each command form"
 assert "-b form" 'denied "gh pr comment 7 -b hello"'
 assert "--body= form" 'denied "gh pr comment 7 --body=hello"'

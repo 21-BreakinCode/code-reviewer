@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **feat:** the review body hook accepts the reply of a PR author to a review. The reply is a `gh pr comment` body that starts with `## Reply to review`. Each numbered item starts with `**Fixed** in <commit>: ` or `**Not fixed**: `, then the evidence or the reason. Other text is free, but another heading or a Claude Code footer stops the post. `gh pr review` bodies keep the `## Blocker`, `## Suggestion`, and `## Nit` rule.
+
 ## 3.5.0 — 2026-12-16
 
 - **feat:** the review page has one fixed style: GitHub page colors (Primer), in light and dark mode, from `lib/themes/github.json`. The page carries no other theme, and the toolbar hides the theme picker. The mode picker stays. The Night Shift theme is removed.
