@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.9.2 — 2026-12-17
+
+- **perf:** a failed build of the review page costs less to fix. The page builder reports the style errors and the ref errors of `page.json` in one run, so a page needs at most two fix rounds before am runs, not three. Schema errors still come first.
+- **perf:** the review page builder agent has the Edit tool, and it changes only the parts of `page.json` that the `error:` lines name. Before, each fix wrote the whole `page.json` again.
+
 ## 3.9.1 — 2026-12-17
 
 - **fix:** on a new version of the review page, the answer to a question on a finding shows in the panel of that finding. Before, all answers sat in one "Your questions" panel at the top. The answers come first in the panel, in one info box with no bold labels, newest first. Then the proof follows, and the call question stays last. The panel "What changed" names each finding with a new answer. A panel with a new answer stays open, also after a Block, Suggest, or Nit call. An answer with no finding, or on a finding skipped in this round, stays in "Your questions".
