@@ -90,6 +90,13 @@ FOLLOWUP_STATUS = {
     'moot': 'ok no longer applies',
 }
 CALL_LABELS = tuple(label for label, _ in CALL_OPTIONS)
+FOLDED_CALLS = ('Block', 'Suggest', 'Nit')
+DROPPED_CALL = 'Skip'
+FOLD_NOTE_PREFIX = 'Your call: '
+FOLDED_PANEL_HEAD = re.compile(
+    r'<section class="am-panel"( id="[^"]+">\n<header class="am-panel-head">[^\n]*?'
+    rf'<span class="am-panel-meta">{FOLD_NOTE_PREFIX}[^<]*</span>)</header>'
+)
 GITHUB_ACTION_LABELS = tuple(label for label, _ in GITHUB_ACTION_OPTIONS)
 POSTER_OPTIONS = (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub'))
 POSTER_LABELS = tuple(label for label, _ in POSTER_OPTIONS)
@@ -381,6 +388,9 @@ def decision_errors(page):
                 errors.append(f'{where}.call: use one of {", ".join(CALL_LABELS)}')
             if decision.get('fix', fix_ids[0] if fix_ids else None) not in fix_ids:
                 errors.append(f'{where}.fix: use one of the fix ids {", ".join(map(str, fix_ids))}')
+            answered_round = decision.get('round', 1)
+            if not isinstance(answered_round, int) or isinstance(answered_round, bool) or answered_round < 1:
+                errors.append(f'{where}.round: the round of the reply that answered it, a whole number, 1 or more')
     return errors
 
 
@@ -654,7 +664,7 @@ def evidence_blocks(claims, snippets):
     return [line for ref in refs for line in ['', *fenced(snippets[ref]['info'], snippets[ref]['lines'])]]
 
 
-def overview_panel(review, findings, page, verdict):
+def overview_panel(review, findings, page, verdict, skipped_ids):
     pr, drift = review.pr, review.drift
     counts = [f'{sum(f["severity"] == s for f in findings)} {s}' for s in SEVERITIES]
     drift_text = (
@@ -671,6 +681,11 @@ def overview_panel(review, findings, page, verdict):
         f'Changed lines: +{pr["additions"]} -{pr["deletions"]}',
         f'Findings: {", ".join(counts)}',
         f'Base drift: {drift_text}',
+        *(
+            [f'* Skipped by your call: {", ".join(f"`{fid}`" for fid in skipped_ids)}. Ask in the chat to bring one back.']
+            if skipped_ids
+            else []
+        ),
     ])
     glossary = page.get('glossary', [])
     if glossary:
@@ -728,10 +743,12 @@ def thread_panel(thread):
     return lines
 
 
-def finding_panel(finding, body, snippets, decision):
+def finding_panel(finding, body, snippets, decision, folded):
     areas = ', '.join(dict.fromkeys(source.split(':', 1)[0] for source in finding['sources']))
+    fix_note = f', fix {decision["fix"]}' if 'fix' in decision else ''
+    fold_note = f' {{meta="{FOLD_NOTE_PREFIX}{decision.get("call")}{fix_note}"}}' if folded else ''
     lines = [
-        f'## {SEVERITY_LABELS[finding["severity"]]}: {one_line(body["title"])}',
+        f'## {SEVERITY_LABELS[finding["severity"]]}: {one_line(body["title"])}{fold_note}',
         '',
         f'`{finding["file"]}:{finding["line"]}`, found by {areas}.',
         '',
@@ -789,6 +806,16 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
     pr = review.pr
     decisions = page.get('decisions', {})
     review_decision = decisions.get(REVIEW_DECISION_KEY, {})
+    ordered_findings = sorted(findings, key=lambda finding: SEVERITIES.index(finding['severity']))
+    # A call folds or drops its panel only when the user gave it in this round, on the finding text the user saw.
+    # A call that a re-review copied from an earlier round has an older round, so it stays a suggestion.
+    last_seen = previous['findings'] if previous else page['findings']
+    calls_this_round = {
+        fid: decision.get('call')
+        for fid, decision in decisions.items()
+        if fid in page['findings'] and decision.get('round') == round_number and last_seen.get(fid) == page['findings'][fid]
+    }
+    skipped_ids = [finding['id'] for finding in ordered_findings if calls_this_round.get(finding['id']) == DROPPED_CALL]
     lines = [
         '---',
         'template: doc',
@@ -801,15 +828,18 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
     if page.get('thread'):
         lines += [*thread_panel(page['thread']), '']
     lines += [
-        *overview_panel(review, findings, page, verdict),
+        *overview_panel(review, findings, page, verdict, skipped_ids),
         '',
         *arch_panel(review, 'before', page['arch']['before']),
         '',
         *arch_panel(review, 'after', page['arch']['after']),
     ]
-    for finding in sorted(findings, key=lambda finding: SEVERITIES.index(finding['severity'])):
+    for finding in ordered_findings:
+        call = calls_this_round.get(finding['id'])
+        if call == DROPPED_CALL:
+            continue
         decision = decisions.get(finding['id'], {})
-        lines += ['', *finding_panel(finding, page['findings'][finding['id']], snippets, decision)]
+        lines += ['', *finding_panel(finding, page['findings'][finding['id']], snippets, decision, call in FOLDED_CALLS)]
     done_well = page.get('done_well', [])
     if done_well:
         lines += ['', '## Done well', '', *[claim_line(claim) for claim in done_well], *evidence_blocks(done_well, snippets)]
@@ -848,8 +878,14 @@ def render_page(draft_file, page_file):
 
 
 def add_navbar(page_file, pr):
-    """Put the GitHub-style navbar right after <body>: the PR line, then one tab for each link of the rendered outline."""
+    """Put the GitHub-style navbar right after <body>: the PR line, then one tab for each link of the rendered outline.
+    Give each folded panel a Show button, which the navbar script runs."""
     page = page_file.read_text(encoding='utf-8')
+    page = FOLDED_PANEL_HEAD.sub(
+        r'<section class="am-panel" data-rp-fold="closed"\1'
+        r'<button class="rp-fold" type="button" aria-expanded="false">Show</button></header>',
+        page,
+    )
     script = '\n' + NAVBAR_JS.read_text(encoding='utf-8')
     outline = re.search(r'<ol class="am-outline-list">(.*?)</ol>', page, re.DOTALL)
     tabs = ''.join(
