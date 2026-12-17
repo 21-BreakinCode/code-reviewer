@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.0 — 2026-12-17
+
+- **feat:** on the review page, a second click on the option that you picked clears it. The question then counts as not answered: the Answered count drops, a reload keeps it clear, and the reply says `not answered`. A call that an earlier reply already sent stays recorded until you pick another call or Discuss.
+
 ## 3.8.0 — 2026-12-17
 
 - **feat:** each new version of the review page folds the findings that you decided in this round. A finding with the call Block, Suggest, or Nit shows only its head with your call, and a Show button opens it. A finding with the call Skip has no panel, and the Overview names it. A finding with Discuss or no call, a finding whose text changed, and a call that a re-review copied from an earlier round stay open. The reply loop writes `round` into each decision that it records.
