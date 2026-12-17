@@ -123,12 +123,12 @@ jq '.version = 2
 set +e; OUT="$(python3 "$BUILD" "$V2" "$REPO" 2>&1)"; RC=$?; set -e
 D2="$V2/pr7-review.md"
 assert "version 2 builds" '[ "$RC" -eq 0 ] && grep -qxF "VERSION=2" <<<"$OUT"' || echo "$OUT"
-assert "What changed and the questions come first" \
-  '[ "$(panel_titles "$D2" | cut -d"|" -f1-3)" = "What changed since version 1|Your questions|Overview" ]'
+assert "What changed comes first, with no top question panel" \
+  '[ "$(panel_titles "$D2" | cut -d"|" -f1-2)" = "What changed since version 1|Overview" ]'
 assert "changes list the text from page.json" 'grep -qxF -- "- You chose Skip for the test finding." "$D2"'
 assert "changes list the changed finding" 'grep -qxF -- "- Changed findings: \`total-has-no-test\`." "$D2"'
 assert "question keeps the reader text, contraction and all" 'grep -qxF "> Why isn'"'"'t one test enough?" "$D2"'
-assert "answer follows the question" 'grep -qxF "**Claude:** One test is enough. Only \`app.py\` uses \`total\`." "$D2"'
+assert "answer follows the question" 'grep -A2 -xF "> Why isn'"'"'t one test enough?" "$D2" | grep -qxF "One test is enough. Only \`app.py\` uses \`total\`."'
 assert "earlier call becomes the suggestion" 'grep -A4 -xF "[total-has-no-test] Your call on this finding?" "$D2" | grep -qxF "* Skip | do not mention it"'
 assert "earlier fix becomes the suggestion" 'grep -A2 -xF "[caller-uses-removed-helper] Which fix?" "$D2" | grep -qxF "* b. Keep a short alias"'
 assert "earlier review answers become the suggestion" 'grep -A4 -xF "[review] GitHub action?" "$D2" | grep -qxF "* Hold | post nothing now" && grep -A2 -xF "[review] Who posts the review?" "$D2" | grep -qxF "* Me | I post it on GitHub"'
@@ -166,6 +166,60 @@ assert "a skipped finding has no navbar tab" '[ "$(grep -o "class=\"rp-tab\"" "$
 assert "the Overview names the skipped finding" \
   'grep -qxF "* Skipped by your call: \`total-has-no-test\`. Ask in the chat to bring one back." "$DC"'
 assert "a Discuss call stays open" '! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF "## Important: New code on main still calls the old helper" "$DC"'
+
+echo "Test: an answer sits in the panel of its finding"
+panel_body() { awk -v head="$2" 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' "$1"; }
+line_after_head() { awk -v head="$2" 'found { print; exit } index($0, head) == 1 { found = 1 }' "$1"; }
+first_line_of() { grep -n -m1 -F -- "$2" <<<"$1" | cut -d: -f1; }
+answers_callout_html() { python3 -c 'import re, sys; print("\n".join(re.findall(r"<div class=\"am-callout am-callout--info\" role=\"note\"><div class=\"am-callout-title\">Your questions?</div>.*?</div></div>", open(sys.argv[1]).read(), re.S)))' "$1"; }
+run_from() {  # <review dir to copy> <page.json jq filter> ; sets OUT, RC, P and DC
+  local dir
+  dir="$(mktemp -d "$T/case.XXXXXX")"
+  cp -R "$1"/. "$dir/"
+  jq "$2" "$1/page.json" > "$dir/page.json"
+  set +e; OUT="$(python3 "$BUILD" "$dir" "$REPO" 2>&1)"; RC=$?; set -e
+  P="$dir/pr7-review.html"; DC="$dir/pr7-review.md"
+}
+TEST_PANEL="$(panel_body "$D2" "## Suggestion: No test calls")"
+assert "the answers callout comes right after the panel head" \
+  '[ "$(line_after_head "$D2" "## Suggestion: No test calls")" = "\`\`\`callout info Your question" ]'
+assert "an entry in a panel names no finding and keeps the question" \
+  'grep -A4 -xF "You asked in version 1:" <<<"$TEST_PANEL" | grep -qxF "> Why isn'"'"'t one test enough?" && ! grep -qF ", on \`" <<<"$TEST_PANEL"'
+assert "the answers come before the proof, and the call comes last" \
+  '[ "$(first_line_of "$TEST_PANEL" "\`\`\`callout info")" -lt "$(first_line_of "$TEST_PANEL" "\`app.py:5\`, found by")" ] && [ "$(first_line_of "$TEST_PANEL" "\`app.py:5\`, found by")" -lt "$(first_line_of "$TEST_PANEL" "[total-has-no-test] Your call on this finding?")" ]'
+assert "an entry has no bold label" '! grep -qF "**You asked**" "$D2" && ! grep -qF "**Claude:**" "$D2" && [ -n "$(answers_callout_html "$V2/pr7-review.html")" ] && ! grep -q "<strong>" <<<"$(answers_callout_html "$V2/pr7-review.html")"'
+assert "with every answer in a panel, no top panel and no tab" '! grep -qxF "## Your questions" "$D2" && ! grep -q "rp-tab-text[^>]*>Your questions<" "$V2/pr7-review.html"'
+assert "What changed names the finding with a new answer" 'grep -qxF -- "- New answers to your questions: \`total-has-no-test\`." "$D2"'
+
+run_from "$V2" '.version = 3 | .changes = ["You asked one more question."]
+  | .thread += [{"version": 2, "finding": "total-has-no-test", "question": "And the other callers?", "answer": "No other file calls `total`."}]'
+assert "two answers build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+TEST_PANEL="$(panel_body "$DC" "## Suggestion: No test calls")"
+assert "two answers share one callout, newest first" \
+  '[ "$(line_after_head "$DC" "## Suggestion: No test calls")" = "\`\`\`callout info Your questions" ] && [ "$(first_line_of "$TEST_PANEL" "You asked in version 2:")" -lt "$(first_line_of "$TEST_PANEL" "You asked in version 1:")" ]'
+
+run_from "$REVIEW" '.version = 2 | .changes = ["You asked about the diagram."]
+  | .thread = [{"version": 1, "question": "Is the diagram right?", "answer": "Yes. It shows the code at the PR head."}]'
+assert "an answer with no finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an answer with no finding stays in the top panel, with one tab" \
+  '[ "$(panel_titles "$DC" | cut -d"|" -f1-3)" = "What changed since version 1|Your questions|Overview" ] && grep -A2 -xF "You asked in version 1:" "$DC" | grep -qxF "> Is the diagram right?" && [ "$(grep -o "rp-tab-text[^>]*>Your questions<" "$P" | wc -l | tr -d " ")" = 1 ]'
+assert "an answer with no finding gets no What changed line" '! grep -q "New answers to your questions" "$DC"'
+
+run_from "$REVIEW" '.version = 2 | .changes = ["You chose Skip."] | .decisions = {"total-has-no-test": {"call": "Skip", "round": 1}}
+  | .thread = [{"version": 1, "finding": "total-has-no-test", "question": "Is one test enough?", "answer": "Yes. Only `app.py` uses `total`."}]'
+assert "an answer on a skipped finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an answer on a finding skipped in this round goes to the top panel and names it" \
+  'grep -qxF "## Your questions" "$DC" && grep -qxF "You asked in version 1, on \`total-has-no-test\`:" "$DC" && ! grep -q "New answers to your questions" "$DC"'
+
+run_from "$REVIEW" '.version = 2 | .changes = ["You chose Block."] | .decisions = {"caller-uses-removed-helper": {"call": "Block", "fix": "b", "round": 1}}
+  | .thread = [{"version": 1, "finding": "caller-uses-removed-helper", "question": "Who calls it?", "answer": "Only `caller.py` calls it."}]'
+assert "a Block call with a new answer builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "a new answer keeps a panel with a Block call of this round open" \
+  '! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF "## Important: New code on main still calls the old helper" "$DC"'
+BLOCK_V2="$(dirname "$P")"
+run_from "$BLOCK_V2" '.version = 3 | .changes = ["You kept Block."]'
+assert "an older answer lets that panel fold" \
+  '[ "$RC" -eq 0 ] && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 1 ] && grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC"' || echo "$OUT"
 
 echo "Test: a finding that changed since the last version stays open"
 V3="$(mktemp -d "$T/case.XXXXXX")"

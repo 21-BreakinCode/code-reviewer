@@ -99,7 +99,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 
 - `version` is 1 for a new page. The reply loop in `references/reply-loop.md` makes the later versions, and adds `thread` for the questions of the user.
 - `changes`, `followup`, and `decisions` come from Step 3b. If `PRIOR_DIR` is empty, leave them out.
-- Only the reply loop writes `round` in a decision: the round of the reply that answered it. The builder folds a finding with a Block, Suggest, or Nit call of the current round, and leaves out a finding with a Skip call of the current round.
+- Only the reply loop writes `round` in a decision: the round of the reply that answered it. The builder folds a finding with a Block, Suggest, or Nit call of the current round, unless its panel holds an answer to a question of the last reply. It leaves out a finding with a Skip call of the current round.
 
 - `findings` has one entry for each id in `findings.json`. Copy each id exactly. The page tags the questions of each finding with its id, and the reply of the user names it.
 - `arch.<side>.source` is the diagram body only, without fence lines. Write new lines as `\n`. `direction` is `LR`, `TB`, `BT`, or `RL`, and the default is `LR`. If a long chain gets too wide, use `TB`.
