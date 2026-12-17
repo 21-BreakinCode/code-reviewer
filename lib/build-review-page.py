@@ -61,8 +61,8 @@ SEVERITY_LABELS = {'critical': 'Critical', 'important': 'Important', 'suggestion
 SUGGESTED_CALL = {'critical': 'Block', 'important': 'Block', 'suggestion': 'Suggest'}
 CALL_OPTIONS = (
     ('Block', 'must change before merge'),
-    ('Suggest', 'post as a suggestion'),
-    ('Nit', 'post as a nit'),
+    ('Suggest', 'recommended, the author decides'),
+    ('Nit', 'optional, no reply needed'),
     ('Skip', 'do not mention it'),
     ('Discuss', 'talk it over with Claude first'),
 )
