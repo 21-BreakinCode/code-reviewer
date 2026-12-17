@@ -44,6 +44,17 @@ assert "a plain comment" 'denied "gh pr comment 7 --body \"Thanks, LGTM\""'
 assert "a deny is valid hook JSON" 'hook "gh pr comment 7 -b hi" | jq -e ".hookSpecificOutput.hookEventName == \"PreToolUse\"" >/dev/null'
 assert "the reason states the rule" 'reason "gh pr comment 7 -b hi" | grep -qF "## Blocker, ## Suggestion, ## Nit"'
 
+echo "Test: review body hook denies a question claim"
+assert "a bold claim that ends with ? names the item" 'reason "$(comment_with $'"'"'## Blocker\n\n1. **A bug**. Fix it.\n2. **Why is this 200?** ([a.go#L3](https://x/a.go#L3)).'"'"')" | grep -qF "item 2 under \"## Blocker\" is a question"'
+assert "a claim that ends with a full-width ？" 'denied "$(comment_with $'"'"'## Nit\n\n1. **為何不用 map？**'"'"')"'
+assert "an item with no bold start that ends with ?" 'reason "$(comment_with $'"'"'## Nit\n\n1. Why not a map?'"'"')" | grep -qF "item 1 under \"## Nit\" is a question"'
+assert "every question item is named" 'reason "$(comment_with $'"'"'## Suggestion\n\n1. **Why X?**\n2. **Why Y?**'"'"')" | grep -F "item 1 under" | grep -qF "item 2 under"'
+assert "the reason states the statement rule" 'reason "$(comment_with $'"'"'## Nit\n\n1. Why not a map?'"'"')" | grep -qF "not as a question"'
+assert "a ? in the item body after the claim passes" 'allowed "$(comment_with $'"'"'## Suggestion\n\n1. **The name hides the unit**. Is it ms?\n   - Rename it to `timeout_ms`.'"'"')"'
+assert "a ? in a nested line passes" 'allowed "$(comment_with $'"'"'## Suggestion\n\n1. **The name hides the unit**.\n   1. Is it ms?'"'"')"'
+assert "a ? in a code fence passes" 'allowed "$(comment_with $'"'"'## Suggestion\n\n1. **Shell**:\n\n```sh\n1. why?\n```'"'"')"'
+assert "a reply with a ? passes" 'allowed "$(comment_with $'"'"'## Reply to review\n\n1. **Not fixed**: why change it?'"'"')"'
+
 echo "Test: review body hook checks an author reply"
 REPLY_HEAD=$'## Reply to review\n\n'
 REPLY=$'## Reply to review\n\nOne of two points is fixed.\n\n1. **Fixed** in e9d8ea5: empty input. `parse` now returns early. Test: `test_empty`.\n   1. A nested step.\n2. **Not fixed**: the cache. It needs a schema change first.\n\nDocs: one new pitfall.\n\nVerified on e9d8ea5:\n- `make test`: 14 passed.\n- not run: the old version.'

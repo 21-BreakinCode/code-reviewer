@@ -62,6 +62,15 @@ assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "
 assert "page builder takes Why it matters from why" 'grep -qF "Take it from the \`why\` of the finding" "$A/review-page-builder.md"'
 assert "reply loop posts one why sentence per finding" 'grep -qF "one sentence on why the change is worth it" "$ROOT/references/reply-loop.md"'
 
+echo "Test: collaborator tone"
+assert "contract: a claim is a statement, never a question to the author" 'grep -qF "Never write it as a question that asks the author to defend a choice" "$CONTRACT"'
+assert "contract: a design finding greps for an existing setup first" 'grep -qF "grep for an existing one that covers the same need. Add that grep as a \`Ref:\`" "$CONTRACT"'
+assert "reply loop: Blocker line" 'grep -qF "\`## Blocker\`: \"Must change before merge.\"" "$ROOT/references/reply-loop.md"'
+assert "reply loop: Suggestion line" 'grep -qF "\`## Suggestion\`: \"Recommended. You decide. If you keep the code, a short reason is enough.\"" "$ROOT/references/reply-loop.md"'
+assert "reply loop: Nit line" 'grep -qF "\`## Nit\`: \"Optional. No reply or change needed.\"" "$ROOT/references/reply-loop.md"'
+assert "followup: a declined Suggest or Nit is moot" 'grep -qF "A finding with the call Suggest or Nit in \`decisions\` is \`moot\` when the author declined it with any reason" "$A/followup-checker.md"'
+assert "page builder: suggest Skip for a Nit or moot repeat" 'grep -qF "If the prior call of that id was Nit, or \`followup\` marks that id \`moot\`, write the call Skip" "$A/review-page-builder.md"'
+
 echo "Test: evidence refs (review page)"
 assert "contract finding format has Ref lines" 'grep -q "^  Ref: <evidence ref>" "$CONTRACT"'
 for form in '`code <path>:<start>-<end>`' '`diff <path> "<text>"`' '`grep [-w]' '`merge-tree`' '@merged'; do

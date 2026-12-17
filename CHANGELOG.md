@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0 — 2026-12-17
+
+- **feat:** each finding claim is a statement of what the code does and what it costs. It never asks the author to defend a choice, such as "Why did you do X?". The review body hook denies a numbered item whose claim ends with `?` or `？`, and names each such item.
+- **feat:** before a finding proposes a new pattern, abstraction, helper, or shared setup, the reviewer greps for an existing one and cites the grep. If one exists, the finding is dropped or names the existing one.
+- **feat:** each section of the posted review starts with what it asks of the author. Blocker: "Must change before merge." Suggestion: "Recommended. You decide." Nit: "Optional. No reply or change needed." The page labels the calls Suggest and Nit the same way.
+- **feat:** in a re-review, a Suggest or Nit finding that the author declined with a reason is `moot`. The page suggests Skip for a repeat of a Nit or a `moot` finding, so the review does not ask the author again.
+
 ## 3.6.0 — 2026-12-16
 
 - **feat:** the review body hook accepts the reply of a PR author to a review. The reply is a `gh pr comment` body that starts with `## Reply to review`. Each numbered item starts with `**Fixed** in <commit>: ` or `**Not fixed**: `, then the evidence or the reason. Other text is free, but another heading or a Claude Code footer stops the post. `gh pr review` bodies keep the `## Blocker`, `## Suggestion`, and `## Nit` rule.

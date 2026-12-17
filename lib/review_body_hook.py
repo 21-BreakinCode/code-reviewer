@@ -2,7 +2,8 @@
 """PreToolUse hook on Bash. Before Claude posts a PR review or a PR comment
 with `gh pr review` or `gh pr comment`, check the body against the review
 style: only the sections ## Blocker, ## Suggestion, ## Nit, in that order, each
-at most once, no text before the first section, and no Claude Code footer.
+at most once, no text before the first section, no numbered item whose claim is
+a question, and no Claude Code footer.
 A `gh pr comment` body that starts with ## Reply to review is an author's reply
 to a review instead: each numbered item says Fixed with a commit, or Not fixed.
 An empty body passes. A body that breaks a rule, or that the hook cannot read,
@@ -26,14 +27,17 @@ HEREDOC_SUBSTITUTION = re.compile(
 HEREDOC_PLACEHOLDER = '__REVIEW_BODY_HEREDOC_{}__'
 HEADING = re.compile(r'^ {0,3}#{1,6}(\s|$)')
 FENCE = re.compile(r'^ {0,3}(```|~~~)')
-REPLY_ITEM = re.compile(r'^ {0,2}(\d+)[.)]\s')
+NUMBERED_ITEM = re.compile(r'^ {0,2}(\d+)[.)]\s')
+BOLD_CLAIM = re.compile(r'\*\*(.+?)\*\*')
+QUESTION_MARKS = ('?', '？')
 REPLY_STATUS = re.compile(r'\*\*(Fixed\*\* in [`\[]?[0-9a-f]{7,40}\b.*?|Not fixed\*\*): +\S')
 FOOTERS = (
     (re.compile(r'Generated with \[Claude Code\]', re.IGNORECASE), 'a "Generated with [Claude Code]" footer'),
     (re.compile(r'^\s*Co-Authored-By:', re.IGNORECASE | re.MULTILINE), 'a "Co-Authored-By:" footer'),
 )
 STYLE_RULE = ('Use only the sections ## Blocker, ## Suggestion, ## Nit, in that order, each at most once. '
-              'Start the body with a section, use no other heading, and add no Claude Code footer.')
+              'Start the body with a section, use no other heading, and add no Claude Code footer. '
+              'Write each item claim as a statement of what the code does and the fix, not as a question to the author.')
 REPLY_RULE = ('To answer a review of your own PR, use gh pr comment with a body that starts with "## Reply to review". '
               'Then write one numbered item per review point: "1. **Fixed** in <commit>: <point and evidence>" or '
               '"1. **Not fixed**: <point and reason>". Other text and "-" lists are free, but use no other heading, '
@@ -186,7 +190,7 @@ def reply_problems(body):
             continue
         elif HEADING.match(line):
             problems.append(f'the heading "{line.strip()}" is not allowed in a reply')
-        elif item := REPLY_ITEM.match(line):
+        elif item := NUMBERED_ITEM.match(line):
             item_count += 1
             if not REPLY_STATUS.match(line[item.end():].lstrip()):
                 problems.append(f'item {item.group(1)} does not start with "**Fixed** in <commit>: ..." or "**Not fixed**: ..."')
@@ -213,6 +217,13 @@ def style_problems(body):
             if heading in SECTIONS:
                 seen_sections.append(SECTIONS.index(heading))
             continue
+        elif not in_fence and seen_sections and (item := NUMBERED_ITEM.match(line)):
+            item_text = line[item.end():].strip()
+            bold_claim = BOLD_CLAIM.match(item_text)
+            claim = bold_claim.group(1) if bold_claim else item_text  # no bold start: the whole first line
+            if claim.rstrip().endswith(QUESTION_MARKS):
+                section = SECTIONS[seen_sections[-1]]
+                problems.append(f'item {item.group(1)} under "{section}" is a question')
         text_before = text_before or (bool(line.strip()) and not seen_sections)
     if text_before:
         problems.insert(0, 'there is text before the first section')

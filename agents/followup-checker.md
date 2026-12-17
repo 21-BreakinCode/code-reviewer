@@ -44,7 +44,7 @@ For each finding in the prior `findings.json`, read the code at `<NEW_HEAD>` wit
 - `fixed`: the code at the new head no longer has the problem.
 - `partly`: some of the fix is in, and a part is missing. Name the missing part.
 - `open`: the problem is still in the code.
-- `moot`: the code is gone, or the author gave a reason that holds. Name the reason.
+- `moot`: the code is gone, or the author gave a reason that holds. Name the reason. A finding with the call Suggest or Nit in `decisions` is `moot` when the author declined it with any reason, because those calls leave the choice to the author.
 
 Give each status except `moot` at least one ref in the forms of the contract, read at the new head. Read the output of each ref yourself. If an author reply disagrees with the finding, say so in the text, and say whether the code supports the reply.
 
