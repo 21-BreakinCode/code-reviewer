@@ -950,9 +950,6 @@ def build(review_dir, repo):
     errors = page_errors(findings, page)
     if errors:
         raise PageError(*errors)
-    errors = style_errors(page)
-    if errors:
-        raise PageError(*errors)
     drift = read_drift(review_dir / 'drift.json')
     review = Review(
         repo=repo,
@@ -962,7 +959,8 @@ def build(review_dir, repo):
         merge_base=find_merge_base(repo, pr, drift),
     )
     verdict = read_verdict(review_dir / 'report.md')
-    snippets, errors = {}, []
+    # Style and ref errors come in one run, so a fix of page.json takes one round, not two.
+    snippets, errors = {}, style_errors(page)
     for ref in page_refs(page):
         try:
             snippets[ref] = resolve_ref(review, ref)
