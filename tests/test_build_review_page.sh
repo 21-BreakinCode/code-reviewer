@@ -138,6 +138,46 @@ assert "both versions stay in history" '[ -f "$V2/history/v1.html" ] && [ -f "$V
 assert "earlier answer names both parts the user gave" 'grep -qxF "Your answer in an earlier reply: **Block**, fix **b**. The page suggests it again." "$D2"'
 run_case '.decisions = {"caller-uses-removed-helper": {"call": "Suggest"}}'
 assert "a call alone never claims a fix" '[ "$RC" -eq 0 ] && grep -qxF "Your answer in an earlier reply: **Suggest**. The page suggests it again." "$(ls "$(dirname "$(sed -n "s/^PAGE_FILE=//p" <<<"$OUT")")"/pr7-review.md)"' || echo "$OUT"
+assert "a call with no round keeps both panels open" \
+  '[ "$(panel_titles "$D2" | grep -o "Important: \|Suggestion: " | wc -l)" -eq 2 ] && ! grep -q "<section class=\"am-panel\" data-rp-fold" "$V2/pr7-review.html"'
+
+echo "Test: a call of this round folds or drops the panel"
+case_files() { CASE_DIR="$(dirname "$(sed -n 's/^PAGE_FILE=//p' <<<"$OUT")")"; P="$CASE_DIR/pr7-review.html"; DC="$CASE_DIR/pr7-review.md"; }
+run_case '.findings["total-has-no-doc"] = (.findings["total-has-no-test"] | .title = "No docstring on `total`")
+  | .decisions = {"caller-uses-removed-helper": {"call": "Block", "fix": "b", "round": 1},
+    "total-has-no-test": {"call": "Suggest", "round": 1}, "total-has-no-doc": {"call": "Nit", "fix": "a", "round": 1}}' \
+  '. + [.[] | select(.id == "total-has-no-test") | .id = "total-has-no-doc"]'
+case_files
+assert "three decided findings build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "Block, Suggest, and Nit each fold" '[ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 3 ]'
+assert "a folded panel names the call and the fix" \
+  'grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC" && grep -qxF "## Suggestion: No docstring on \`total\` {meta=\"Your call: Nit, fix a\"}" "$DC"'
+assert "a folded panel with no fix names the fix that the page suggests" 'grep -qxF "## Suggestion: No test covers \`total\` {meta=\"Your call: Suggest, fix a\"}" "$DC"'
+assert "each folded head has a closed Show button" \
+  '[ "$(grep -c "<span class=\"am-panel-meta\">Your call: [^<]*</span><button class=\"rp-fold\" type=\"button\" aria-expanded=\"false\">Show</button></header>" "$P")" -eq 3 ]'
+assert "a folded panel keeps its ask" 'grep -qxF "[total-has-no-doc] Your call on this finding?" "$DC"'
+
+run_case '.decisions = {"total-has-no-test": {"call": "Skip", "fix": "a", "round": 1}, "caller-uses-removed-helper": {"call": "Discuss", "round": 1}}'
+case_files
+assert "Skip and Discuss build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "a Skip call of this round has no panel and no ask" \
+  '! panel_titles "$DC" | grep -q "No test covers" && ! grep -qF "[total-has-no-test]" "$DC"'
+assert "a skipped finding has no navbar tab" '[ "$(grep -o "class=\"rp-tab\"" "$P" | wc -l)" -eq "$(grep -c "^## " "$DC")" ] && ! grep -q "rp-tab-text[^>]*>Suggestion" "$P"'
+assert "the Overview names the skipped finding" \
+  'grep -qxF "* Skipped by your call: \`total-has-no-test\`. Ask in the chat to bring one back." "$DC"'
+assert "a Discuss call stays open" '! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF "## Important: New code on main still calls the old helper" "$DC"'
+
+echo "Test: a finding that changed since the last version stays open"
+V3="$(mktemp -d "$T/case.XXXXXX")"
+cp -R "$REVIEW"/. "$V3/"
+jq '.version = 2 | .changes = ["The test finding names `total`."]
+  | .findings["total-has-no-test"].title = "No test calls `total`"
+  | .decisions = {"total-has-no-test": {"call": "Block", "round": 1}, "caller-uses-removed-helper": {"call": "Suggest", "fix": "a", "round": 1}}' \
+  "$REVIEW/page.json" > "$V3/page.json"
+set +e; OUT="$(python3 "$BUILD" "$V3" "$REPO" 2>&1)"; RC=$?; set -e
+assert "version 2 with a changed finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "the changed finding stays open, the unchanged one folds" \
+  'grep -qxF "## Suggestion: No test calls \`total\`" "$V3/pr7-review.md" && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$V3/pr7-review.html")" -eq 1 ]'
 
 echo "Test: round 2 of a re-review"
 R2="$T/store/pr-7/round-2"
@@ -145,7 +185,8 @@ mkdir -p "$R2"
 cp "$REVIEW"/pr.json "$REVIEW"/pr.diff "$REVIEW"/drift.json "$REVIEW"/report.md "$REVIEW"/findings.json "$R2/"
 jq '.changes = ["The author pushed 1 commit."] | .followup = [
   {"id": "old-name", "title": "The helper name is vague", "status": "fixed", "text": "The PR now names it `double`.", "refs": ["code app.py:1"]},
-  {"id": "old-doc", "title": "The docstring is missing", "status": "open", "text": "`double` still has no docstring.", "refs": ["code app.py:1-2"]}]' \
+  {"id": "old-doc", "title": "The docstring is missing", "status": "open", "text": "`double` still has no docstring.", "refs": ["code app.py:1-2"]}]
+  | .decisions = {"total-has-no-test": {"call": "Skip", "round": 1}, "caller-uses-removed-helper": {"call": "Block", "fix": "b", "round": 1}}' \
   "$REVIEW/page.json" > "$R2/page.json"
 set +e; OUT="$(python3 "$BUILD" "$R2" "$REPO" 2>&1)"; RC=$?; set -e
 D3="$R2/pr7-review.md"
@@ -153,6 +194,10 @@ assert "round 2 builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
 assert "round 2 opens with the follow-up" '[ "$(panel_titles "$D3" | cut -d"|" -f1)" = "What changed since the last review" ]'
 assert "follow-up rows carry status badges" 'grep -qxF "| The helper name is vague | ok fixed | The PR now names it \`double\`. |" "$D3" && grep -qF "| no still open |" "$D3"'
 assert "title names round 2" 'grep -qxF "title: acme/widget PR 7 review, round 2, version 1" "$D3"'
+assert "a call copied from round 1 stays open as a suggestion" \
+  '! grep -q "<section class=\"am-panel\" data-rp-fold" "$R2/pr7-review.html" && grep -qxF "Your answer in an earlier reply: **Block**, fix **b**. The page suggests it again." "$D3"'
+assert "a Skip copied from round 1 keeps its panel" \
+  'grep -A4 -xF "[total-has-no-test] Your call on this finding?" "$D3" | grep -qxF "* Skip | do not mention it" && ! grep -q "Skipped by your call" "$D3"'
 
 echo "Test: rejects bad input, all errors of one kind at once"
 run_case '.version = 2 | .changes = ["x"]'
@@ -162,6 +207,9 @@ assert "version 2 needs changes" 'grep -q "changes: list what changed" <<<"$OUT"
 run_case '.decisions = {"total-has-no-test": {"call": "Maybe"}, "nope": {}}'
 assert "decision call is checked" 'grep -q "decisions.total-has-no-test.call: use one of" <<<"$OUT"'
 assert "decision id is checked" 'grep -q "decisions.nope: nope is not a finding" <<<"$OUT"'
+run_case '.decisions = {"total-has-no-test": {"call": "Nit", "round": 0}, "caller-uses-removed-helper": {"call": "Block", "round": true}}'
+assert "decision round is a whole number, 1 or more" \
+  '[ "$RC" -eq 1 ] && grep -q "decisions.total-has-no-test.round: " <<<"$OUT" && grep -q "decisions.caller-uses-removed-helper.round: " <<<"$OUT"'
 run_case '.changes = ["x"] | .followup = [{"id": "a", "title": "t", "status": "gone", "text": "x", "refs": []}]'
 assert "follow-up status is checked" 'grep -q "followup\[0\].status: use one of fixed, partly, open, moot" <<<"$OUT"'
 assert "follow-up needs a ref unless moot" 'grep -q "followup\[0\].refs: show the code" <<<"$OUT"'

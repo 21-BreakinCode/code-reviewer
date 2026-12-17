@@ -38,7 +38,8 @@ A comment can ask a question, for example "Why is this a Block?" or "Is this cal
 Edit `<REVIEW_DIR>/page.json`:
 
 - `version`: the current version plus 1.
-- `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Nit|Skip|Discuss>", "fix": "<fix id>"}`. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
+- `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Nit|Skip|Discuss>", "fix": "<fix id>", "round": <r>}`. `<r>` is the round in the reply title. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
+- The next page folds each finding with a Block, Suggest, or Nit call of this round to its head, and leaves out each finding with a Skip call of this round. The Overview names the skipped findings. A finding whose page text changes in this version stays open. To bring a skipped finding back, record the call that the user gives in the chat, or the call Discuss.
 - `thread`: add one entry for each question from Step 2: `{"version": <v>, "finding": "<finding id>", "question": "<the text of the user, unchanged>", "answer": "<your answer>"}`. If the comment is not on a finding panel, leave out `finding`. Keep the earlier entries.
 - `changes`: replace the list with what this version changes, one short sentence each. Name the decisions that you recorded, the questions that you answered, and each edit of the page text. The builder adds the finding ids that were added, removed, or changed.
 - Keep every finding id. Write every text in simple English, as `agents/review-page-builder.md` says.
@@ -56,7 +57,7 @@ Tell the user to reload the page. The top panel "What changed since version <v>"
 ## Step 4: Decide the next step
 
 1. If the GitHub action is Hold, post nothing. Tell the user that the review stays in `REVIEW_DIR`, and stop.
-2. If a finding has no call, or the call Discuss, talk it over in the chat. The user can answer on the page again, or in the chat. Record answers from the chat in `decisions` too, and make a new page version.
+2. If a finding has no call, or the call Discuss, talk it over in the chat. The user can answer on the page again, or in the chat. Record answers from the chat in `decisions` too, with the same `round`, and make a new page version.
 3. If the GitHub action or the poster has no answer, ask with `AskUserQuestion`.
 4. When each finding has Block, Suggest, Nit, or Skip, and no question is open, continue with Step 5.
 

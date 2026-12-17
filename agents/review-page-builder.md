@@ -56,7 +56,7 @@ Done when: both diagrams name only code that their refs show.
 If `PRIOR_DIR` is empty, skip this step.
 
 1. Read `<REVIEW_DIR>/followup.json`. Read the output of each of its refs yourself. If a status does not agree with the code, change the status and its text. Put the list in `page.json` as `followup`. If `followup.json` is missing, the follow-up check failed: leave out `followup`, and write that fact in `changes` and in `notes`.
-2. Read `decisions` in `<PRIOR_DIR>/page.json`. Copy the decision of each finding id that is also in the new `findings.json`. If the new fix with that id has the same label as the prior fix, keep `fix`. Otherwise leave out `fix`. Do not copy the `review` decision. The GitHub action of a new round is a new choice. If the prior call of that id was Nit, or `followup` marks that id `moot`, write the call Skip in place of the prior call, so the review does not ask the author again. Write the reason in `changes`, for example "`<id>`: the author answered it in the last review, so the page suggests Skip."
+2. Read `decisions` in `<PRIOR_DIR>/page.json`. Copy the `call` and `fix` of each finding id that is also in the new `findings.json`. Leave out `round`: a copied call is a suggestion, so the page keeps its panel open. If the new fix with that id has the same label as the prior fix, keep `fix`. Otherwise leave out `fix`. Do not copy the `review` decision. The GitHub action of a new round is a new choice. If the prior call of that id was Nit, or `followup` marks that id `moot`, write the call Skip in place of the prior call, so the review does not ask the author again. Write the reason in `changes`, for example "`<id>`: the author answered it in the last review, so the page suggests Skip."
 3. Write `changes`: the number of new commits, the counts of fixed, partly fixed, and open findings, and the ids of the new findings. The page shows them in its first panel, "What changed since the last review".
 
 Done when: `changes` is written, and each decision that you copied names the same fix as before. If `followup.json` exists, `followup` also has one item for each prior finding, and you read every ref of it.
@@ -99,6 +99,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 
 - `version` is 1 for a new page. The reply loop in `references/reply-loop.md` makes the later versions, and adds `thread` for the questions of the user.
 - `changes`, `followup`, and `decisions` come from Step 3b. If `PRIOR_DIR` is empty, leave them out.
+- Only the reply loop writes `round` in a decision: the round of the reply that answered it. The builder folds a finding with a Block, Suggest, or Nit call of the current round, and leaves out a finding with a Skip call of the current round.
 
 - `findings` has one entry for each id in `findings.json`. Copy each id exactly. The page tags the questions of each finding with its id, and the reply of the user names it.
 - `arch.<side>.source` is the diagram body only, without fence lines. Write new lines as `\n`. `direction` is `LR`, `TB`, `BT`, or `RL`, and the default is `LR`. If a long chain gets too wide, use `TB`.

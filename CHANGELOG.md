@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.8.0 — 2026-12-17
+
+- **feat:** each new version of the review page folds the findings that you decided in this round. A finding with the call Block, Suggest, or Nit shows only its head with your call, and a Show button opens it. A finding with the call Skip has no panel, and the Overview names it. A finding with Discuss or no call, a finding whose text changed, and a call that a re-review copied from an earlier round stay open. The reply loop writes `round` into each decision that it records.
+
 ## 3.7.0 — 2026-12-17
 
 - **feat:** each finding claim is a statement of what the code does and what it costs. It never asks the author to defend a choice, such as "Why did you do X?". The review body hook denies a numbered item whose claim ends with `?` or `？`, and names each such item.
