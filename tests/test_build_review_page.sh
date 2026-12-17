@@ -141,7 +141,7 @@ assert "a call alone never claims a fix" '[ "$RC" -eq 0 ] && grep -qxF "Your ans
 assert "a call with no round keeps both panels open" \
   '[ "$(panel_titles "$D2" | grep -o "Important: \|Suggestion: " | wc -l)" -eq 2 ] && ! grep -q "<section class=\"am-panel\" data-rp-fold" "$V2/pr7-review.html"'
 
-echo "Test: a call of this round folds the panel, Skip drops it"
+echo "Test: a call of this round folds or drops the panel"
 case_files() { CASE_DIR="$(dirname "$(sed -n 's/^PAGE_FILE=//p' <<<"$OUT")")"; P="$CASE_DIR/pr7-review.html"; DC="$CASE_DIR/pr7-review.md"; }
 run_case '.findings["total-has-no-doc"] = (.findings["total-has-no-test"] | .title = "No docstring on `total`")
   | .decisions = {"caller-uses-removed-helper": {"call": "Block", "fix": "b", "round": 1},
