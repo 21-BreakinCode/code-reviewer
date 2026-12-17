@@ -152,7 +152,7 @@ assert "three decided findings build" '[ "$RC" -eq 0 ]' || echo "$OUT"
 assert "Block, Suggest, and Nit each fold" '[ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 3 ]'
 assert "a folded panel names the call and the fix" \
   'grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC" && grep -qxF "## Suggestion: No docstring on \`total\` {meta=\"Your call: Nit, fix a\"}" "$DC"'
-assert "a folded panel with no fix names the call only" 'grep -qxF "## Suggestion: No test covers \`total\` {meta=\"Your call: Suggest\"}" "$DC"'
+assert "a folded panel with no fix names the fix that the page suggests" 'grep -qxF "## Suggestion: No test covers \`total\` {meta=\"Your call: Suggest, fix a\"}" "$DC"'
 assert "each folded head has a closed Show button" \
   '[ "$(grep -c "<span class=\"am-panel-meta\">Your call: [^<]*</span><button class=\"rp-fold\" type=\"button\" aria-expanded=\"false\">Show</button></header>" "$P")" -eq 3 ]'
 assert "a folded panel keeps its ask" 'grep -qxF "[total-has-no-doc] Your call on this finding?" "$DC"'

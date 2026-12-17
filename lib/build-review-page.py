@@ -745,8 +745,8 @@ def thread_panel(thread):
 
 def finding_panel(finding, body, snippets, decision, folded):
     areas = ', '.join(dict.fromkeys(source.split(':', 1)[0] for source in finding['sources']))
-    fix_note = f', fix {decision["fix"]}' if 'fix' in decision else ''
-    fold_note = f' {{meta="{FOLD_NOTE_PREFIX}{decision.get("call")}{fix_note}"}}' if folded else ''
+    fix_id = decision.get('fix', body['fixes'][0]['id'])
+    fold_note = f' {{meta="{FOLD_NOTE_PREFIX}{decision.get("call")}, fix {fix_id}"}}' if folded else ''
     lines = [
         f'## {SEVERITY_LABELS[finding["severity"]]}: {one_line(body["title"])}{fold_note}',
         '',
@@ -767,7 +767,6 @@ def finding_panel(finding, body, snippets, decision, folded):
         lines.append(f'- **{fix["id"]}.** {one_line(fix["label"]).rstrip(".")}.{detail}')
         lines += [f'  {i}. {one_line(step)}' for i, step in enumerate(fix.get('steps', []), 1)]
     call = decision.get('call', SUGGESTED_CALL[finding['severity']])
-    fix_id = decision.get('fix', body['fixes'][0]['id'])
     earlier_parts = [f'**{decision["call"]}**' if 'call' in decision else '', f'fix **{decision["fix"]}**' if 'fix' in decision else '']
     earlier_answer = ', '.join(part for part in earlier_parts if part)
     if earlier_answer:
