@@ -718,11 +718,13 @@ def finding_changes(previous, page):
     return [f'- {label}: {", ".join(f"`{fid}`" for fid in ids)}.' for label, ids in changed_ids if ids]
 
 
-def changes_panel(page, previous, snippets):
+def changes_panel(page, previous, snippets, answered_ids):
     since = f'version {page.get("version", 1) - 1}' if previous else 'the last review'
     lines = [f'## What changed since {since}', '', *[f'- {one_line(change)}' for change in page['changes']]]
     if previous:
         lines += finding_changes(previous, page)
+    if answered_ids:
+        lines.append(f'- New answers to your questions: {", ".join(f"`{fid}`" for fid in answered_ids)}.')
     followup = page.get('followup', [])
     if followup:
         lines += ['', '| Earlier finding | Status | Now |', '| --- | --- | --- |']
@@ -734,21 +736,29 @@ def changes_panel(page, previous, snippets):
     return lines
 
 
-def thread_panel(thread):
-    lines = ['## Your questions']
-    for entry in sorted(thread, key=lambda entry: -entry['version']):
-        about = f', on `{entry["finding"]}`' if entry.get('finding') else ''
+def question_entries(entries, name_finding):
+    """Like entries, newest first, with no bold label: the reader scans them in order as one attention point."""
+    lines = []
+    for entry in sorted(entries, key=lambda entry: -entry['version']):
+        about = f', on `{entry["finding"]}`' if name_finding and entry.get('finding') else ''
         quoted = [f'> {line}' for line in entry['question'].strip().split('\n')]
-        lines += ['', f'**You asked** (version {entry["version"]}{about}):', '', *quoted, '', f'**Claude:** {one_line(entry["answer"])}']
+        lines += ['', f'You asked in version {entry["version"]}{about}:', '', *quoted, '', one_line(entry['answer'])]
     return lines
 
 
-def finding_panel(finding, body, snippets, decision, folded):
+def thread_panel(thread):
+    return ['## Your questions', *question_entries(thread, name_finding=True)]
+
+
+def finding_panel(finding, body, snippets, decision, folded, questions):
     areas = ', '.join(dict.fromkeys(source.split(':', 1)[0] for source in finding['sources']))
     fix_id = decision.get('fix', body['fixes'][0]['id'])
     fold_note = f' {{meta="{FOLD_NOTE_PREFIX}{decision.get("call")}, fix {fix_id}"}}' if folded else ''
+    answers_title = 'Your question' if len(questions) == 1 else 'Your questions'
+    answers = fenced(f'callout info {answers_title}', question_entries(questions, name_finding=False)[1:]) if questions else []
     lines = [
         f'## {SEVERITY_LABELS[finding["severity"]]}: {one_line(body["title"])}{fold_note}',
+        *answers,
         '',
         f'`{finding["file"]}:{finding["line"]}`, found by {areas}.',
         '',
@@ -815,6 +825,16 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         if fid in page['findings'] and decision.get('round') == round_number and last_seen.get(fid) == page['findings'][fid]
     }
     skipped_ids = [finding['id'] for finding in ordered_findings if calls_this_round.get(finding['id']) == DROPPED_CALL]
+    # An answer shows in the panel of its finding. An answer with no finding, or on a finding skipped in this round, has no panel.
+    thread = page.get('thread', [])
+    questions_of = {
+        finding['id']: [entry for entry in thread if entry.get('finding') == finding['id']]
+        for finding in ordered_findings
+        if finding['id'] not in skipped_ids
+    }
+    other_questions = [entry for entry in thread if entry.get('finding') not in questions_of]
+    last_reply_version = page.get('version', 1) - 1
+    answered_ids = [fid for fid, entries in questions_of.items() if any(entry['version'] == last_reply_version for entry in entries)]
     lines = [
         '---',
         'template: doc',
@@ -823,9 +843,9 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         '---',
     ]
     if page.get('changes'):
-        lines += [*changes_panel(page, previous, snippets), '']
-    if page.get('thread'):
-        lines += [*thread_panel(page['thread']), '']
+        lines += [*changes_panel(page, previous, snippets, answered_ids), '']
+    if other_questions:
+        lines += [*thread_panel(other_questions), '']
     lines += [
         *overview_panel(review, findings, page, verdict, skipped_ids),
         '',
@@ -838,7 +858,10 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         if call == DROPPED_CALL:
             continue
         decision = decisions.get(finding['id'], {})
-        lines += ['', *finding_panel(finding, page['findings'][finding['id']], snippets, decision, call in FOLDED_CALLS)]
+        # A panel with an answer to the last reply stays open, so the reader sees the answer without Show.
+        folded = call in FOLDED_CALLS and finding['id'] not in answered_ids
+        body = page['findings'][finding['id']]
+        lines += ['', *finding_panel(finding, body, snippets, decision, folded, questions_of[finding['id']])]
     done_well = page.get('done_well', [])
     if done_well:
         lines += ['', '## Done well', '', *[claim_line(claim) for claim in done_well], *evidence_blocks(done_well, snippets)]

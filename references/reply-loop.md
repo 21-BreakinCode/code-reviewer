@@ -39,8 +39,8 @@ Edit `<REVIEW_DIR>/page.json`:
 
 - `version`: the current version plus 1.
 - `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Nit|Skip|Discuss>", "fix": "<fix id>", "round": <r>}`. `<r>` is the round in the reply title. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
-- The next page folds each finding with a Block, Suggest, or Nit call of this round to its head, and leaves out each finding with a Skip call of this round. The Overview names the skipped findings. A finding whose page text changes in this version stays open. To bring a skipped finding back, record the call that the user gives in the chat, or the call Discuss.
-- `thread`: add one entry for each question from Step 2: `{"version": <v>, "finding": "<finding id>", "question": "<the text of the user, unchanged>", "answer": "<your answer>"}`. If the comment is not on a finding panel, leave out `finding`. Keep the earlier entries.
+- The next page folds each finding with a Block, Suggest, or Nit call of this round to its head, and leaves out each finding with a Skip call of this round. The Overview names the skipped findings. A finding whose page text changes in this version stays open, and so does a finding with an answer to a question of this reply. To bring a skipped finding back, record the call that the user gives in the chat, or the call Discuss.
+- `thread`: add one entry for each question from Step 2: `{"version": <v>, "finding": "<finding id>", "question": "<the text of the user, unchanged>", "answer": "<your answer>"}`. If the comment is not on a finding panel, leave out `finding`. Keep the earlier entries. The next page shows the answers of a finding in one box at the top of its panel. An answer with no `finding`, or on a finding with a Skip call of this round, shows in the panel "Your questions" near the top of the page.
 - `changes`: replace the list with what this version changes, one short sentence each. Name the decisions that you recorded, the questions that you answered, and each edit of the page text. The builder adds the finding ids that were added, removed, or changed.
 - Keep every finding id. Write every text in simple English, as `agents/review-page-builder.md` says.
 
@@ -52,7 +52,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/lib/build-review-page.py "<REVIEW_DIR>" "<REPO_ROO
 
 If it prints `error:` lines, fix `page.json` and run it again. The page file keeps its path. Each version is also in `<REVIEW_DIR>/history/v<version>.html`.
 
-Tell the user to reload the page. The top panel "What changed since version <v>" shows the changes, and "Your questions" shows the answers.
+Tell the user to reload the page. The top panel "What changed since version <v>" shows the changes and names each finding with a new answer. The answers are at the top of the panel of each finding.
 
 ## Step 4: Decide the next step
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.9.1 — 2026-12-17
+
+- **fix:** on a new version of the review page, the answer to a question on a finding shows in the panel of that finding. Before, all answers sat in one "Your questions" panel at the top. The answers come first in the panel, in one info box with no bold labels, newest first. Then the proof follows, and the call question stays last. The panel "What changed" names each finding with a new answer. A panel with a new answer stays open, also after a Block, Suggest, or Nit call. An answer with no finding, or on a finding skipped in this round, stays in "Your questions".
+
 ## 3.9.0 — 2026-12-17
 
 - **feat:** on the review page, a second click on the option that you picked clears it. The question then counts as not answered: the Answered count drops, a reload keeps it clear, and the reply says `not answered`. A call that an earlier reply already sent stays recorded until you pick another call or Discuss.
