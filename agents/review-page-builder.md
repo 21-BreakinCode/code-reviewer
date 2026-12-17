@@ -7,7 +7,7 @@ description: |
 
   Dispatched by code-reviewer's /code-reviewer:review-pr command. Do not
   invoke directly.
-tools: ["Read", "Bash", "Write"]
+tools: ["Read", "Bash", "Write", "Edit"]
 model: opus
 color: purple
 ---
@@ -123,7 +123,7 @@ Write every text in simple English:
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/build-review-page.py "<REVIEW_DIR>" "<REPO_ROOT>"
 ```
 
-The builder writes an answer-me-with-html draft and renders it with `lib/am.mjs`, the plugin's fork of answer-me-with-html, and the GitHub theme, the only theme on the page. If it prints `error:` lines, fix `page.json` and run it again. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
+The builder writes an answer-me-with-html draft and renders it with `lib/am.mjs`, the plugin's fork of answer-me-with-html, and the GitHub theme, the only theme on the page. If it prints `error:` lines, change only the parts of `page.json` that the lines name, with the Edit tool, and run it again. Do not write the whole `page.json` again with Write. A rewrite costs the size of the page and can change parts that were right. An `error: am: ✗ L<n>` line names a line of the draft file that the builder printed. Read that line to find the part of `page.json` to fix, often a diagram source. An `am:` line with a warning does not stop the build. If it is about your text, fix it.
 
 Done when: the builder prints `PAGE_FILE=`.
 
