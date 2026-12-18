@@ -97,6 +97,12 @@ FOLDED_PANEL_HEAD = re.compile(
     r'<section class="am-panel"( id="[^"]+">\n<header class="am-panel-head">[^\n]*?'
     rf'<span class="am-panel-meta">{FOLD_NOTE_PREFIX}[^<]*</span>)</header>'
 )
+FINDING_PANEL_HEAD = re.compile(
+    r'<section class="am-panel"( data-rp-fold="closed")? id="([^"]+)">\n<header class="am-panel-head">'
+    rf'<span class="am-panel-id">[^<]*</span><h2>(?:{"|".join(SEVERITY_LABELS.values())}): '
+)
+DISCUSSION_TAB_ATTR = ' data-rp-in-discussion'
+DISCUSSION_TAB_NOTE = '<span class="rp-visually-hidden">in discussion</span>'
 GITHUB_ACTION_LABELS = tuple(label for label, _ in GITHUB_ACTION_OPTIONS)
 POSTER_OPTIONS = (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub'))
 POSTER_LABELS = tuple(label for label, _ in POSTER_OPTIONS)
@@ -901,18 +907,23 @@ def render_page(draft_file, page_file):
 
 def add_navbar(page_file, pr):
     """Put the GitHub-style navbar right after <body>: the PR line, then one tab for each link of the rendered outline.
-    Give each folded panel a Show button, which the navbar script runs."""
+    Give each folded panel a Show button, which the navbar script runs. Next to a folded panel, mark the tab of each open finding."""
     page = page_file.read_text(encoding='utf-8')
     page = FOLDED_PANEL_HEAD.sub(
         r'<section class="am-panel" data-rp-fold="closed"\1'
         r'<button class="rp-fold" type="button" aria-expanded="false">Show</button></header>',
         page,
     )
+    finding_panels = FINDING_PANEL_HEAD.findall(page)
+    # With no folded panel, every finding is open, so a mark would tell the reader nothing.
+    has_folded_panel = any(folded for folded, _ in finding_panels)
+    in_discussion_ids = {panel_id for folded, panel_id in finding_panels if not folded} if has_folded_panel else set()
     script = '\n' + NAVBAR_JS.read_text(encoding='utf-8')
     outline = re.search(r'<ol class="am-outline-list">(.*?)</ol>', page, re.DOTALL)
     tabs = ''.join(
-        f'<a class="rp-tab" href="{href}" aria-current="false"><span class="rp-tab-key">{key}</span>'
-        f'<span class="rp-tab-text" title="{text}">{text}</span></a>'
+        f'<a class="rp-tab" href="{href}" aria-current="false"{DISCUSSION_TAB_ATTR if href[1:] in in_discussion_ids else ""}>'
+        f'<span class="rp-tab-key">{key}</span><span class="rp-tab-text" title="{text}">{text}</span>'
+        f'{DISCUSSION_TAB_NOTE if href[1:] in in_discussion_ids else ""}</a>'
         for href, key, text in re.findall(r'<a href="(#[^"]+)">([^<]*?) · ([^<]*)</a>', outline.group(1) if outline else '')
     )
     navbar = (
