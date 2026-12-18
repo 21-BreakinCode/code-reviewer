@@ -87,6 +87,10 @@ assert "navbar is hidden in print" 'grep -qF "@media print { .rp-nav { display: 
 assert "navbar script marks the current tab" 'grep -qF "rp-nav-tabs" "$PAGE" && grep -qF "aria-current" <(grep -A40 -F "<script data-rp-nav>" "$PAGE")'
 NAV_HASH="$( { printf '\n'; cat "$DIR/../lib/review-navbar.js"; } | openssl dgst -sha256 -binary | openssl base64 -A)"
 assert "page CSP allows the navbar script" 'grep -qF "script-src '"'"'sha256-$NAV_HASH'"'"'" "$PAGE"'
+nav_tabs() { grep -o '<a class="rp-tab"[^>]*>\(<span[^>]*>[^<]*</span>\)*</a>' "$1"; }
+discussion_tab_texts() { nav_tabs "$1" | grep -F ' data-rp-in-discussion>' | sed 's/.*<span class="rp-tab-text" title="\([^"]*\)">.*/\1/' | paste -sd '|' -; }
+assert "a page with no folded panel marks no tab" '[ "$(nav_tabs "$PAGE" | wc -l)" -gt 0 ] && [ -z "$(discussion_tab_texts "$PAGE")" ]'
+assert "page styles the tab of a finding in discussion" 'grep -qF ".rp-tab[data-rp-in-discussion] .rp-tab-key {" "$PAGE"'
 assert "diff ref writes a true hunk header" 'grep -A1 -F "diff view=inline file=app.py" "$D" | grep -qxF "@@ -1,6 +1,6 @@"'
 assert "diff ref shows the removed line" 'grep -qxF -- "-def old_helper(value):" "$D"'
 assert "grep ref on the test merge finds the new caller" 'grep -qxF "caller.py:1:from app import old_helper" "$D"'
@@ -156,6 +160,7 @@ assert "a folded panel with no fix names the fix that the page suggests" 'grep -
 assert "each folded head has a closed Show button" \
   '[ "$(grep -c "<span class=\"am-panel-meta\">Your call: [^<]*</span><button class=\"rp-fold\" type=\"button\" aria-expanded=\"false\">Show</button></header>" "$P")" -eq 3 ]'
 assert "a folded panel keeps its ask" 'grep -qxF "[total-has-no-doc] Your call on this finding?" "$DC"'
+assert "no tab is marked when every finding folds" '[ -z "$(discussion_tab_texts "$P")" ]'
 
 run_case '.decisions = {"total-has-no-test": {"call": "Skip", "fix": "a", "round": 1}, "caller-uses-removed-helper": {"call": "Discuss", "round": 1}}'
 case_files
@@ -220,6 +225,12 @@ BLOCK_V2="$(dirname "$P")"
 run_from "$BLOCK_V2" '.version = 3 | .changes = ["You kept Block."]'
 assert "an older answer lets that panel fold" \
   '[ "$RC" -eq 0 ] && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 1 ] && grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC"' || echo "$OUT"
+assert "next to a folded finding, only the open finding tab is marked" '[ "$(discussion_tab_texts "$P")" = "Suggestion: No test covers \`total\`" ]'
+DISCUSSION_HREF="$(nav_tabs "$P" | grep -F ' data-rp-in-discussion>' | sed 's/.* href="#\([^"]*\)".*/\1/' || true)"
+assert "the marked tab links to the open finding panel" \
+  'grep -A1 -F "<section class=\"am-panel\" id=\"$DISCUSSION_HREF\">" "$P" | grep -qF "<h2>Suggestion: No test covers \`total\`</h2>"'
+assert "the marked tab ends with screen reader text outside the tab text" \
+  'nav_tabs "$P" | grep -F " data-rp-in-discussion>" | grep -qE "</span><span class=\"rp-visually-hidden\">in discussion</span></a>$"'
 
 echo "Test: a finding that changed since the last version stays open"
 V3="$(mktemp -d "$T/case.XXXXXX")"
@@ -232,6 +243,7 @@ set +e; OUT="$(python3 "$BUILD" "$V3" "$REPO" 2>&1)"; RC=$?; set -e
 assert "version 2 with a changed finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
 assert "the changed finding stays open, the unchanged one folds" \
   'grep -qxF "## Suggestion: No test calls \`total\`" "$V3/pr7-review.md" && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$V3/pr7-review.html")" -eq 1 ]'
+assert "the changed finding next to a folded one is marked" '[ "$(discussion_tab_texts "$V3/pr7-review.html")" = "Suggestion: No test calls \`total\`" ]'
 
 echo "Test: round 2 of a re-review"
 R2="$T/store/pr-7/round-2"
@@ -252,6 +264,15 @@ assert "a call copied from round 1 stays open as a suggestion" \
   '! grep -q "<section class=\"am-panel\" data-rp-fold" "$R2/pr7-review.html" && grep -qxF "Your answer in an earlier reply: **Block**, fix **b**. The page suggests it again." "$D3"'
 assert "a Skip copied from round 1 keeps its panel" \
   'grep -A4 -xF "[total-has-no-test] Your call on this finding?" "$D3" | grep -qxF "* Skip | do not mention it" && ! grep -q "Skipped by your call" "$D3"'
+assert "round 2 with no folded panel marks no tab" '[ -z "$(discussion_tab_texts "$R2/pr7-review.html")" ]'
+R2V2="$T/store-v2/pr-7/round-2"
+mkdir -p "$R2V2"
+cp -R "$R2"/. "$R2V2/"
+jq '.version = 2 | .changes = ["You chose Block."] | .decisions["caller-uses-removed-helper"].round = 2' "$R2/page.json" > "$R2V2/page.json"
+set +e; OUT="$(python3 "$BUILD" "$R2V2" "$REPO" 2>&1)"; RC=$?; set -e
+assert "round 2 version 2 builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "round 2 marks the finding with a call copied from round 1 next to a folded one" \
+  '[ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$R2V2/pr7-review.html")" -eq 1 ] && [ "$(discussion_tab_texts "$R2V2/pr7-review.html")" = "Suggestion: No test covers \`total\`" ]'
 
 echo "Test: rejects bad input, all errors of one kind at once"
 run_case '.version = 2 | .changes = ["x"]'

@@ -18,6 +18,11 @@
 .rp-tab-key { flex: none; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--fill); text-align: center;
   font: 600 12px/20px var(--font-mono); color: var(--ink-2); }
 .rp-tab[aria-current="true"] .rp-tab-key { background: var(--accent-bg); color: var(--accent); }
+/* On a page that folds the decided findings, the tab of each finding still in discussion gets a warn pill.
+   Its ring keeps the mark visible without color, and the hidden text says it to a screen reader. */
+.rp-tab[data-rp-in-discussion] { position: relative; } /* the hidden text stays inside the tab row, which clips it */
+.rp-tab[data-rp-in-discussion] .rp-tab-key { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.rp-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .rp-tab-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The toolbar sits in row 1 now, so the page title no longer keeps room for it. */
 .am-head { padding-inline-end: 0; }
@@ -36,6 +41,7 @@
 @media (max-width: 760px) {
   /* The toolbar fills row 1 on a phone, so the PR line hides. The page title below still names the PR. */
   .rp-nav-row > * { display: none; }
+  .rp-nav-row { padding-inline-end: 20px; } /* the room for the toolbar made the empty row wider than the phone */
   .am-doc, .am-sheet { padding-top: 20px; }
   .am-doc-layout--rail-end { padding-inline-end: 0; }
   .am-doc-layout--rail-start { padding-inline-start: 0; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.10.0 — 2026-12-18
+
+- **feat:** on a review page or re-review page that folds at least one decided finding, the navbar marks the tab of each finding that is still open. The letter pill of that tab turns to the warn color with a thin ring, and a screen reader hears "in discussion". A page with no folded finding marks no tab. The mark comes from the build, so Show and Hide do not change it.
+- **fix:** on a phone, the review page no longer scrolls sideways. The empty first row of the navbar kept room for the toolbar and grew wider than the screen.
+
 ## 3.9.2 — 2026-12-17
 
 - **perf:** a failed build of the review page costs less to fix. The page builder reports the style errors and the ref errors of `page.json` in one run, so a page needs at most two fix rounds before am runs, not three. Schema errors still come first.
