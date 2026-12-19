@@ -245,6 +245,19 @@ assert "the changed finding stays open, the unchanged one folds" \
   'grep -qxF "## Suggestion: No test calls \`total\`" "$V3/pr7-review.md" && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$V3/pr7-review.html")" -eq 1 ]'
 assert "the changed finding next to a folded one is marked" '[ "$(discussion_tab_texts "$V3/pr7-review.html")" = "Suggestion: No test calls \`total\`" ]'
 
+echo "Test: a reply that asks for another fix changes the options"
+# The user asked to rename the call in this PR instead of keeping an alias. The reply loop rewrote fix b and suggests it.
+run_from "$REVIEW" '.version = 2 | .changes = ["Fix b now renames the call in `caller.py`, as you asked."]
+  | .findings["caller-uses-removed-helper"].fixes[1] = {"id": "b", "label": "Rename the call in `caller.py` in this PR"}
+  | .decisions = {"caller-uses-removed-helper": {"call": "Block", "fix": "b", "round": 1}}'
+assert "a version with changed fixes builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "changed fixes show the new Which fix options" \
+  'grep -A3 -xF "[caller-uses-removed-helper] Which fix?" "$DC" | grep -qF "b. Rename the call in \`caller.py\` in this PR" && ! grep -qF "Keep a short alias" "$DC"'
+assert "the new fix is the suggested pick" \
+  'grep -A2 -xF "[caller-uses-removed-helper] Which fix?" "$DC" | grep -qxF "* b. Rename the call in \`caller.py\` in this PR"'
+assert "a finding with changed fixes stays open and is named in What changed" \
+  'grep -qxF "## Important: New code on main still calls the old helper" "$DC" && ! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF -- "- Changed findings: \`caller-uses-removed-helper\`." "$DC"'
+
 echo "Test: round 2 of a re-review"
 R2="$T/store/pr-7/round-2"
 mkdir -p "$R2"
