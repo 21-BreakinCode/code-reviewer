@@ -7,7 +7,9 @@ a question, and no Claude Code footer.
 A `gh pr comment` body that starts with ## Reply to review is an author's reply
 to a review instead: each numbered item says Fixed with a commit, or Not fixed.
 An empty body passes. A body that breaks a rule, or that the hook cannot read,
-denies the call with the reason. Any other command prints nothing.
+denies the call with the reason. The rule is soft: the reason tells Claude to ask
+the user, and a call with CODE_REVIEWER_STYLE_OK=1 before gh passes unchecked,
+because the user approved that post. Any other command prints nothing.
 """
 
 import json
@@ -43,6 +45,9 @@ REPLY_RULE = ('To answer a review of your own PR, use gh pr comment with a body 
               '"1. **Not fixed**: <point and reason>". Other text and "-" lists are free, but use no other heading, '
               'no other numbered list, and no Claude Code footer.')
 READ_RULE = 'Write the body to a file and pass its literal path with --body-file, or pass literal text with --body.'
+USER_APPROVAL_MARKER = 'CODE_REVIEWER_STYLE_OK=1'
+ASK_RULE = ('This rule is soft. Show the user these problems and ask with AskUserQuestion: fix the body first, or post it as it is. '
+            f'Only after the user approves the post as it is, run the same command again with {USER_APPROVAL_MARKER} in front of gh.')
 
 
 class Unreadable(Exception):
@@ -116,8 +121,8 @@ def split_words(command):
 
 
 def post_calls(items):
-    """Yield (subcommand, args) for each gh pr review or gh pr comment call.
-    Words before gh, such as GH_TOKEN=..., are skipped."""
+    """Yield (subcommand, args, user_approved) for each gh pr review or gh pr comment call.
+    Words before gh, such as GH_TOKEN=..., are not args. user_approved is True when they hold the approval marker."""
     segment = []
     for item in [*items, ('\n', None)]:
         if item[1] is not None or item[0] not in CONTROL_OPERATORS:
@@ -126,7 +131,7 @@ def post_calls(items):
         words = [text for text, _ in segment]
         for start, word in enumerate(words[:-2]):
             if Path(word).name == 'gh' and words[start + 1] == 'pr' and words[start + 2] in POST_SUBCOMMANDS:
-                yield words[start + 2], segment[start + 3:]
+                yield words[start + 2], segment[start + 3:], USER_APPROVAL_MARKER in words[:start]
                 break
         segment = []
 
@@ -233,17 +238,19 @@ def style_problems(body):
 def deny_reasons(command, cwd):
     command, heredocs = take_heredocs(command)
     reasons = []
-    for subcommand, args in post_calls(split_words(command)):
+    for subcommand, args, user_approved in post_calls(split_words(command)):
+        if user_approved:
+            continue
         try:
             body = read_body(body_flag(args), heredocs, cwd)
         except Unreadable as error:
-            reasons.append(f'code-reviewer: the hook cannot read the body of this gh pr {subcommand} call: {error}. {READ_RULE}')
+            reasons.append(f'code-reviewer: the hook cannot read the body of this gh pr {subcommand} call: {error}. {READ_RULE} {ASK_RULE}')
             continue
         is_reply = subcommand == 'comment' and body.strip().split('\n')[0].strip() == REPLY_HEADING
         problems = reply_problems(body) if is_reply else style_problems(body)
         if problems:
             style, rule = ('reply', REPLY_RULE) if is_reply else ('review', f'{STYLE_RULE} {REPLY_RULE}')
-            reasons.append(f'code-reviewer: the gh pr {subcommand} body breaks the {style} style: {"; ".join(problems)}. {rule}')
+            reasons.append(f'code-reviewer: the gh pr {subcommand} body breaks the {style} style: {"; ".join(problems)}. {rule} {ASK_RULE}')
     return reasons
 
 
