@@ -31,7 +31,7 @@ If an answer is marked `not answered`, the question has no answer. A suggestion 
 A comment can ask a question, for example "Why is this a Block?" or "Is this called anywhere else?".
 
 1. Answer each question. Make sure that the answer agrees with the code at the PR head with `git -C "<REPO_ROOT>" show "<headRefOid>:<path>"` or `git -C "<REPO_ROOT>" grep -n <pattern> "<headRefOid>"`. Write each answer in two or three plain sentences.
-2. If a comment asks you to change the review, such as a new fix or a dropped finding, ask the user in the chat first. Make the change only after the user says yes.
+2. If a comment asks to change a finding, such as another fix, another ask to the author, or new wording, make the change in Step 3. Do not ask in the chat first: the next page shows the new options, and the user picks again there. If a comment asks for a new finding, a dropped finding, or another severity, ask the user in the chat first. Make that change only after the user says yes.
 
 ## Step 3: Make the next page version
 
@@ -39,6 +39,7 @@ Edit `<REVIEW_DIR>/page.json`:
 
 - `version`: the current version plus 1.
 - `decisions`: add each answered question. A finding id maps to `{"call": "<Block|Suggest|Nit|Skip|Discuss>", "fix": "<fix id>", "round": <r>}`. `<r>` is the round in the reply title. The key `review` maps to `{"action": "<GitHub action>", "poster": "<Claude after my OK|Me>"}`. Keep the earlier decisions that this reply did not answer. The next page suggests each decision again.
+- `findings.<id>`: for each change of Step 2 point 2, change the finding so that the page agrees with your answer. Write the fix that the comment asks for in `fixes`, in place of the fix that it replaces, or as a new fix. Keep at most six fixes. If `title` or `points` no longer agree, change them too. Then make the new fix the suggested one: if `decisions.<id>` has a `fix`, set it to the id of the new fix. Otherwise put the new fix first, and give the fixes the ids `a`, `b`, `c` in order. Keep the finding id.
 - The next page folds each finding with a Block, Suggest, or Nit call of this round to its head, and leaves out each finding with a Skip call of this round. The Overview names the skipped findings. A finding whose page text changes in this version stays open, and so does a finding with an answer to a question of this reply. To bring a skipped finding back, record the call that the user gives in the chat, or the call Discuss.
 - `thread`: add one entry for each question from Step 2: `{"version": <v>, "finding": "<finding id>", "question": "<the text of the user, unchanged>", "answer": "<your answer>"}`. If the comment is not on a finding panel, leave out `finding`. Keep the earlier entries. The next page shows the answers of a finding in one box at the top of its panel. An answer with no `finding`, or on a finding with a Skip call of this round, shows in the panel "Your questions" near the top of the page.
 - `changes`: replace the list with what this version changes, one short sentence each. Name the decisions that you recorded, the questions that you answered, and each edit of the page text. The builder adds the finding ids that were added, removed, or changed.
@@ -64,12 +65,12 @@ Tell the user to reload the page. The top panel "What changed since version <v>"
 ## Step 5: Draft the review
 
 - The event: Request changes is `--request-changes`, Comment is `--comment`, and Approve is `--approve`.
-- The body has only these sections, in this order: `## Blocker` with the Block findings, `## Suggestion` with the Suggest findings, and `## Nit` with the Nit findings. Leave out a section with no findings, and leave out the Skip findings. Write no text before the first section, no other heading, and no Claude Code footer. The hook `lib/review_body_hook.py` denies a `gh pr review` or `gh pr comment` body that breaks these rules. Its one exception is a `gh pr comment` body that starts with `## Reply to review`, with which a PR author answers a review. Never use it for this review.
+- The body has only these sections, in this order: `## Blocker` with the Block findings, `## Suggestion` with the Suggest findings, and `## Nit` with the Nit findings. Leave out a section with no findings, and leave out the Skip findings. Write no text before the first section, no other heading, and no Claude Code footer. The hook `lib/review_body_hook.py` stops a `gh pr review` or `gh pr comment` body that breaks these rules, and Step 6 says what to do then. Its one exception is a `gh pr comment` body that starts with `## Reply to review`, with which a PR author answers a review. Never use it for this review.
 - Start each section with one fixed line that tells the author what the section asks of them:
   - `## Blocker`: "Must change before merge."
   - `## Suggestion`: "Recommended. You decide. If you keep the code, a short reason is enough."
   - `## Nit`: "Optional. No reply or change needed."
-- Each finding is one numbered item: a bold claim, then a short link, then one sentence on why the change is worth it, then the fix. The bold claim is a statement of what the code does, never a question to the author. The hook denies an item whose claim ends with a question mark. Take the why sentence from the `why` of the finding in `findings.json`, or from its "Why it matters" point on the page. The link text is the file name with the line on the first use of a file, for example `[handler.go#L211](<repo url>/blob/<headRefOid>/<path>#L211)`, and `[L160](...)` for a later line of the same file. If the steps of the fix help, add them as sub-bullets.
+- Each finding is one numbered item: a bold claim, then a short link, then one sentence on why the change is worth it, then the fix. The bold claim is a statement of what the code does, never a question to the author. The hook stops an item whose claim ends with a question mark. Take the why sentence from the `why` of the finding in `findings.json`, or from its "Why it matters" point on the page. The link text is the file name with the line on the first use of a file, for example `[handler.go#L211](<repo url>/blob/<headRefOid>/<path>#L211)`, and `[L160](...)` for a later line of the same file. If the steps of the fix help, add them as sub-bullets. Take the fix from the latest `page.json`: the fix that `decisions.<id>.fix` names. If the decision names no fix, take the first fix. A later reply can change a fix, so never take it from `findings.json`.
 - With no finding to post, the body is empty. Then Approve posts with no `--body-file`, and Comment or Request changes needs a finding first.
 - Write the body in simple English to `<REVIEW_DIR>/review-body.md`, and show it in the chat in full.
 
@@ -78,6 +79,7 @@ Ask for approval with `AskUserQuestion`: "Post it", "Change it first", or "Do no
 ## Step 6: Post the review
 
 - If the poster is "Claude after my OK", run `gh pr review <number> <event> --body-file "<REVIEW_DIR>/review-body.md"`. If the command fails, show the error and stop.
+- If the hook stops the command, its reason names each problem of the body. The rule is soft. Show the problems to the user and ask with `AskUserQuestion`: "Fix the body" or "Post it as it is". For "Fix the body", change `review-body.md` and ask for approval again as in Step 5. For "Post it as it is", run the same command again with `CODE_REVIEWER_STYLE_OK=1` in front of `gh`. Never add `CODE_REVIEWER_STYLE_OK=1` without that answer.
 - If the poster is "Me", give the user the text and the event to choose on GitHub.
 
 Then write `<REVIEW_DIR>/posted.json` with the Write tool: `{"event": "<event>", "poster": "<poster>", "head": "<headRefOid>", "posted_at": "<UTC time, ISO 8601>"}`. `/code-reviewer:re-review` reads it to find the author replies after the review.

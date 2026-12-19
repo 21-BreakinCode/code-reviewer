@@ -104,4 +104,14 @@ assert "an unquoted heredoc with a dollar" 'reason "$UNQUOTED_HEREDOC" | grep -q
 assert "a body from stdin" 'denied "gh pr comment 7 -F - < good.md"'
 assert "a missing file" 'reason "gh pr comment 7 -F nope.md" | grep -qF "nope.md"'
 
+echo "Test: review body hook is a soft rule"
+asks_user() { grep -F "AskUserQuestion" <<<"$1" | grep -qF "CODE_REVIEWER_STYLE_OK=1 in front of gh"; }
+assert "a marked call with a broken body passes" 'allowed "CODE_REVIEWER_STYLE_OK=1 gh pr comment 7 -b hi"'
+assert "a marked call with an unreadable body passes" 'allowed "CODE_REVIEWER_STYLE_OK=1 gh pr comment 7 -F nope.md"'
+assert "a marker after an env prefix passes" 'allowed "GH_TOKEN=\"\$(gh auth token --user me)\" CODE_REVIEWER_STYLE_OK=1 gh pr review 7 --comment -F intro.md"'
+assert "a marker on one call does not pass the next call" 'denied "CODE_REVIEWER_STYLE_OK=1 gh pr review 7 --approve && gh pr comment 7 -b hi"'
+assert "a marker after gh does not count" 'denied "gh pr comment 7 -b hi CODE_REVIEWER_STYLE_OK=1"'
+assert "the reason tells Claude to ask the user" 'asks_user "$(reason "gh pr comment 7 -b hi")"'
+assert "the reason for an unreadable body asks the user too" 'asks_user "$(reason "gh pr comment 7 -F nope.md")"'
+
 finish

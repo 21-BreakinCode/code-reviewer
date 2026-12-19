@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.10.1 — 2026-12-20
+
+- **fix:** when a reply on the review page asks for another fix, another ask to the author, or new wording, the next page version changes the finding itself. Its fixes, the options of "Which fix?", its title and points, and the suggested fix follow the answer. Before, the answer only showed in the thread, and the options stayed the old ones. The posted review takes each fix from the fix that you picked in the latest `page.json`.
+- **fix:** the review body hook is a soft rule. A `gh pr review` or `gh pr comment` body that breaks the review style still stops the first call, but the reason tells Claude to show you the problems and ask. With your OK, Claude runs the same command with `CODE_REVIEWER_STYLE_OK=1` in front of `gh`, and the hook lets that call pass. Before, the hook denied the post with no way through.
+
 ## 3.10.0 — 2026-12-18
 
 - **feat:** on a review page or re-review page that folds at least one decided finding, the navbar marks the tab of each finding that is still open. The letter pill of that tab turns to the warn color with a thin ring, and a screen reader hears "in discussion". A page with no folded finding marks no tab. The mark comes from the build, so Show and Hide do not change it.

@@ -1,5 +1,5 @@
 {
-  "description": "When you paste a reply from a code-reviewer review page, tell Claude which stored review it belongs to, so the reply works after /compact too. Before Claude posts a PR review or a PR comment with gh, deny a body that is not in the review style: only ## Blocker, ## Suggestion, ## Nit, and no Claude Code footer. A gh pr comment that starts with ## Reply to review is an author's reply, with one Fixed or Not fixed item per review point.",
+  "description": "When you paste a reply from a code-reviewer review page, tell Claude which stored review it belongs to, so the reply works after /compact too. Before Claude posts a PR review or a PR comment with gh, stop a body that is not in the review style: only ## Blocker, ## Suggestion, ## Nit, and no Claude Code footer. The rule is soft: Claude asks you, and after your OK it posts the body with CODE_REVIEWER_STYLE_OK=1 in front of gh. A gh pr comment that starts with ## Reply to review is an author's reply, with one Fixed or Not fixed item per review point.",
   "hooks": {
     "UserPromptSubmit": [
       {
