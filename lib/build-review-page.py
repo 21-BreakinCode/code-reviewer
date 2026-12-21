@@ -92,6 +92,7 @@ FOLLOWUP_STATUS = {
 CALL_LABELS = tuple(label for label, _ in CALL_OPTIONS)
 FOLDED_CALLS = ('Block', 'Suggest', 'Nit')
 DROPPED_CALL = 'Skip'
+DISCUSS_CALL = 'Discuss'
 FOLD_NOTE_PREFIX = 'Your call: '
 FOLDED_PANEL_HEAD = re.compile(
     r'<section class="am-panel"( id="[^"]+">\n<header class="am-panel-head">[^\n]*?'
@@ -782,8 +783,12 @@ def finding_panel(finding, body, snippets, decision, folded, questions):
         detail = f' {one_line(fix["detail"])}' if fix.get('detail') else ''
         lines.append(f'- **{fix["id"]}.** {one_line(fix["label"]).rstrip(".")}.{detail}')
         lines += [f'  {i}. {one_line(step)}' for i, step in enumerate(fix.get('steps', []), 1)]
-    call = decision.get('call', SUGGESTED_CALL[finding['severity']])
-    earlier_parts = [f'**{decision["call"]}**' if 'call' in decision else '', f'fix **{decision["fix"]}**' if 'fix' in decision else '']
+    earlier_call_to_suggest = decision.get('call') if decision.get('call') != DISCUSS_CALL else None
+    call = earlier_call_to_suggest or SUGGESTED_CALL[finding['severity']]
+    earlier_parts = [
+        f'**{earlier_call_to_suggest}**' if earlier_call_to_suggest else '',
+        f'fix **{decision["fix"]}**' if 'fix' in decision else '',
+    ]
     earlier_answer = ', '.join(part for part in earlier_parts if part)
     if earlier_answer:
         lines += ['', f'Your answer in an earlier reply: {earlier_answer}. The page suggests it again.']

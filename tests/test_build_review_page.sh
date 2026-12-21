@@ -172,6 +172,19 @@ assert "the Overview names the skipped finding" \
   'grep -qxF "* Skipped by your call: \`total-has-no-test\`. Ask in the chat to bring one back." "$DC"'
 assert "a Discuss call stays open" '! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF "## Important: New code on main still calls the old helper" "$DC"'
 
+echo "Test: a Discuss call is not the suggested call"
+run_case '.decisions = {"caller-uses-removed-helper": {"call": "Discuss", "fix": "b", "round": 1}, "total-has-no-test": {"call": "Discuss", "round": 1}}'
+case_files
+assert "two Discuss calls build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an important finding with a Discuss call suggests Block" \
+  'grep -A2 -xF "[caller-uses-removed-helper] Your call on this finding?" "$DC" | grep -qxF "* Block | must change before merge"'
+assert "a suggestion finding with a Discuss call suggests Suggest" \
+  'grep -A3 -xF "[total-has-no-test] Your call on this finding?" "$DC" | grep -qxF "* Suggest | recommended, the author decides"'
+assert "the page suggests Discuss for no finding" '! grep -qxF "* Discuss | talk it over with Claude first" "$DC"'
+assert "the earlier-answer line leaves out a Discuss call" '! grep -qF "Your answer in an earlier reply: **Discuss**" "$DC"'
+assert "the earlier-answer line still names the picked fix" \
+  'grep -qxF "Your answer in an earlier reply: fix **b**. The page suggests it again." "$DC" && grep -A2 -xF "[caller-uses-removed-helper] Which fix?" "$DC" | grep -qxF "* b. Keep a short alias"'
+
 echo "Test: an answer sits in the panel of its finding"
 panel_body() { awk -v head="$2" 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' "$1"; }
 line_after_head() { awk -v head="$2" 'found { print; exit } index($0, head) == 1 { found = 1 }' "$1"; }
