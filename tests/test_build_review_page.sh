@@ -114,6 +114,7 @@ assert "page CSS has the Primer light and dark colors" 'grep -qF "#0969da" "$PAG
 assert "mode picker stays" 'grep -qF "<label class=\"am-pick\">Mode<select data-am=\"mode\">" "$PAGE"'
 assert "version 1 has no What changed panel" '! grep -q "^## What changed" "$D"'
 assert "version 1 is kept in history" '[ -f "$REVIEW/history/v1.page.json" ] && [ -f "$REVIEW/history/v1.html" ] && grep -qxF "VERSION=1" <<<"$OUT"'
+assert "a page with no review draft writes no review body" '[ ! -e "$REVIEW/review-body.md" ] && ! grep -qxF "## Review draft" "$D"'
 
 echo "Test: version 2 after a reply"
 V2="$(mktemp -d "$T/case.XXXXXX")"
@@ -261,6 +262,31 @@ assert "version 2 with a changed finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT
 assert "the changed finding stays open, the unchanged one folds" \
   'grep -qxF "## Suggestion: No test calls \`total\`" "$V3/pr7-review.md" && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$V3/pr7-review.html")" -eq 1 ]'
 assert "the changed finding next to a folded one is marked" '[ "$(discussion_tab_texts "$V3/pr7-review.html")" = "Suggestion: No test calls \`total\`" ]'
+
+echo "Test: the review draft is the first panel"
+DRAFT_BODY='## Suggestion\n\nRecommended. You decide. If you keep the code, a short reason is enough.\n\n1. **No test covers `total`.** One test keeps the sum right after a change.\n'
+run_from "$REVIEW" ".version = 2 | .changes = [\"Every finding has a call, so Claude drafted the review.\"]
+  | .review_draft = {\"event\": \"Comment\", \"body\": \"$DRAFT_BODY\"}"
+CASE_DIR="$(dirname "$DC")"
+assert "a page with a review draft builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "the review draft is the first panel, before What changed" \
+  '[ "$(grep -o "<h2>[^<]*</h2>" "$P" | head -2 | paste -sd "|" -)" = "<h2>Review draft</h2>|<h2>What changed since version 1</h2>" ]'
+assert "the draft panel names the event" 'grep -qxF "Claude posts this review as **Comment** after your OK in the chat. To change it, write a comment on this panel and press Reply, or answer in the chat." "$DC"'
+assert "the body sits in one code block" \
+  'grep -A1 -xF "\`\`\`md title=\"review-body.md\"" "$DC" | grep -qxF "## Suggestion" && grep -q "10 panels" <<<"$OUT" && ! grep -q "<h2>Suggestion</h2>" "$P"'
+assert "review-body.md holds the body byte for byte" 'cmp -s <(jq -j ".review_draft.body" "$CASE_DIR/page.json") "$CASE_DIR/review-body.md"'
+
+run_case '.review_draft = {"event": "Approve", "body": ""}'
+case_files
+assert "an empty draft body builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an empty draft body shows the no-body line and writes an empty file" \
+  'grep -qxF "The review has no body, so it posts with no text." "$DC" && [ -f "$CASE_DIR/review-body.md" ] && [ ! -s "$CASE_DIR/review-body.md" ]'
+
+run_case '.review_draft = {"event": "Hold", "body": 7}'
+assert "a draft with the event Hold and a body that is not text is refused" \
+  '[ "$RC" -eq 1 ] && grep -qxF "error: review_draft.event: use one of Request changes, Comment, Approve" <<<"$OUT" && grep -qxF "error: review_draft.body: write the review body as text, or an empty text for no body" <<<"$OUT"'
+run_case ".review_draft = {\"event\": \"Comment\", \"body\": \"It works today ${EM_DASH_TEXT:-—} keep it.\"}"
+assert "the draft body follows the style rules" '[ "$RC" -eq 1 ] && grep -qF "error: review_draft.body: replace the em-dash" <<<"$OUT"'
 
 echo "Test: a reply that asks for another fix changes the options"
 # The user asked to rename the call in this PR instead of keeping an alias. The reply loop rewrote fix b and suggests it.

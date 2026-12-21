@@ -107,6 +107,8 @@ DISCUSSION_TAB_NOTE = '<span class="rp-visually-hidden">in discussion</span>'
 GITHUB_ACTION_LABELS = tuple(label for label, _ in GITHUB_ACTION_OPTIONS)
 POSTER_OPTIONS = (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub'))
 POSTER_LABELS = tuple(label for label, _ in POSTER_OPTIONS)
+REVIEW_DRAFT_EVENTS = tuple(label for label in GITHUB_ACTION_LABELS if label != 'Hold')
+REVIEW_BODY_FILE = 'review-body.md'
 REVIEW_DECISION_KEY = 'review'
 PR_FIELDS = (
     'number',
@@ -339,6 +341,7 @@ def page_errors(findings, page):
     errors += [error for i, entry in enumerate(page.get('thread', [])) for error in thread_errors(f'thread[{i}]', entry, ids)]
     errors += [error for i, item in enumerate(page.get('followup', [])) for error in followup_errors(f'followup[{i}]', item)]
     errors += decision_errors(page)
+    errors += review_draft_errors(page.get('review_draft'))
     version = page.get('version', 1)
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         errors.append('version: write a whole number, 1 or more')
@@ -355,6 +358,19 @@ def thread_errors(where, entry, finding_ids):
         errors.append(f'{where}.version: the page version that the question came from')
     if 'finding' in entry and entry['finding'] not in finding_ids:
         errors.append(f'{where}.finding: {entry["finding"]} is not in findings.json')
+    return errors
+
+
+def review_draft_errors(draft):
+    if draft is None:
+        return []
+    if not isinstance(draft, dict):
+        return ['review_draft: write an object with event and body']
+    errors = []
+    if draft.get('event') not in REVIEW_DRAFT_EVENTS:
+        errors.append(f'review_draft.event: use one of {", ".join(REVIEW_DRAFT_EVENTS)}')
+    if not isinstance(draft.get('body'), str):
+        errors.append('review_draft.body: write the review body as text, or an empty text for no body')
     return errors
 
 
@@ -424,6 +440,8 @@ def prose(page):
         yield f'thread[{i}].answer', entry['answer']  # the question is the reader's own text
     for i, item in enumerate(page.get('followup', [])):
         yield f'followup[{i}]', f'{item["title"]} {item["text"]}'
+    if 'review_draft' in page:
+        yield 'review_draft.body', page['review_draft']['body']
 
 
 def style_errors(page):
@@ -743,6 +761,19 @@ def changes_panel(page, previous, snippets, answered_ids):
     return lines
 
 
+def review_draft_panel(draft):
+    lines = [
+        '## Review draft',
+        '',
+        f'Claude posts this review as **{draft["event"]}** after your OK in the chat. '
+        'To change it, write a comment on this panel and press Reply, or answer in the chat.',
+        '',
+    ]
+    if draft['body'].strip():
+        return lines + fenced(f'md title="{REVIEW_BODY_FILE}"', draft['body'].strip('\n').split('\n'))
+    return lines + ['The review has no body, so it posts with no text.']
+
+
 def question_entries(entries, name_finding):
     """Like entries with no bold label: the reader scans them in order as one attention point."""
     lines = []
@@ -854,6 +885,8 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         'lang: en',
         '---',
     ]
+    if 'review_draft' in page:
+        lines += [*review_draft_panel(page['review_draft']), '']
     if page.get('changes'):
         lines += [*changes_panel(page, previous, snippets, answered_ids), '']
     if other_questions:
@@ -996,6 +1029,8 @@ def build(review_dir, repo):
     draft_file.write_text(draft, encoding='utf-8')
     am_output = render_page(draft_file, page_file)
     add_navbar(page_file, pr)
+    if 'review_draft' in page:
+        (review_dir / REVIEW_BODY_FILE).write_text(page['review_draft']['body'], encoding='utf-8')
     history_dir.mkdir(exist_ok=True)
     shutil.copyfile(review_dir / 'page.json', history_dir / f'v{version}.page.json')
     shutil.copyfile(page_file, history_dir / f'v{version}.html')
