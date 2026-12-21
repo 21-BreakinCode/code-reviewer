@@ -64,5 +64,23 @@ assert "two arguments exit 64" '[ "$RC" -eq 64 ]'
 set +e; ERR="$("${IMPACT_SHELL:-bash}" "$IMPACT" "$REPO" main no-such-ref 2>&1)"; RC=$?; set -e
 assert "a ref that git cannot read exits 65 and names it" '[ "$RC" -eq 65 ] && grep -qF "no-such-ref" <<<"$ERR"'
 
+echo "Test: the walkthrough command"
+W="$DIR/../commands/walkthrough.md"
+fm() { awk 'NR==1&&/^---/{f=1;next} f&&/^---/{exit} f{print}' "$1"; }
+fm_value() { fm "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -1; }
+assert "the command exists" '[ -f "$W" ]'
+assert "it has a description" '[ -n "$(fm_value "$W" description)" ]'
+assert "it takes a PR number" '[ "$(fm_value "$W" argument-hint)" = "\"<pr-number>\"" ]'
+assert "its tools are Bash, Read, and AskUserQuestion only" '[ "$(fm_value "$W" allowed-tools)" = "[\"Bash\", \"Read\", \"AskUserQuestion\"]" ]'
+assert "it maps the PR with the bundled script" 'grep -qF "\${CLAUDE_PLUGIN_ROOT}/lib/pr-impact.sh" "$W"'
+assert "it asks with AskUserQuestion" 'grep -qF "AskUserQuestion" "$W"'
+assert "it never searches the plugins dir" '! grep -qF "find ~/.claude/plugins" "$W"'
+assert "it goes on when a question gets no answer" 'grep -qF "If no answer comes" "$W"'
+assert "it changes no file and no branch" 'grep -qF "Change nothing: no file, no branch, no commit" "$W"'
+for phrase in 'PR #<number>: <title>' 'Stop <n>/<total>' 'fenced ASCII diagram' '```diff' 'one check question' \
+  '| Area | What changes | Who it reaches | Proof |' '/code-reviewer:review-pr <pr-number>'; do
+  assert "it holds the phrase: $phrase" 'grep -qF -- "$phrase" "$W"'
+done
+
 rm -rf "$T"
 finish
