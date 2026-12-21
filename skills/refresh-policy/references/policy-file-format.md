@@ -42,6 +42,21 @@ conventions -> index.md. The index contains `okf_version` (v0.2) and grouped
 listing. It skips `status: deprecated`, flags entries past `stale_after` as
 `[STALE]`, and marks each concept `[human-reviewed]` or `[machine-confirmed]`.
 
+## Budget
+
+The loader emits concepts until the next one would pass the character budget,
+and it lists each dropped file under `Truncated for context budget`. The
+budget is the loader's cap argument, else `budget:` in the `index.md`
+frontmatter, else 30000. A `budget:` value that is not a positive whole number
+stops the loader with exit 65.
+
+```yaml
+---
+okf_version: "0.2"
+budget: 40000
+---
+```
+
 ## Conformance
 
 Every non-reserved `.md`: parseable frontmatter + non-empty `type` +

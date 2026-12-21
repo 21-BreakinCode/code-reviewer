@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.11.0 — 2026-12-21
+
+- **feat:** each repository sets its own policy budget. The policy reviewer loads at most 30,000 characters of the policy and drops each file past that budget. A `budget: <characters>` line in the frontmatter of the policy dir's `index.md` now changes the budget for that repository. A cap argument to `lib/load-policy.sh` still wins. A `budget:` value that is not a positive whole number stops the loader with exit 65 and names the value. `refresh-policy` keeps the line when it writes `index.md` again.
+
 ## 3.10.1 — 2026-12-20
 
 - **fix:** when a reply on the review page asks for another fix, another ask to the author, or new wording, the next page version changes the finding itself. Its fixes, the options of "Which fix?", its title and points, and the suggested fix follow the answer. Before, the answer only showed in the thread, and the options stayed the old ones. The posted review takes each fix from the fix that you picked in the latest `page.json`.

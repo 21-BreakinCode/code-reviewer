@@ -93,6 +93,28 @@ assert "footer notes skipped-no-sources, not deprecated" 'printf "%s" "$OUT" | g
 echo "Test: footer uses the policy name"
 assert "footer header renamed" 'printf "%s" "$OUT" | grep -q "^=== Policy Coverage ===$"'
 
+echo "Test: a bundle without a budget uses the default cap"
+assert "default cap is 30000" 'printf "%s" "$OUT" | grep -q "/ cap 30000$"'
+
+echo "Test: the budget in index.md sets the cap when no cap argument is given"
+G="$(mktemp -d)"
+mkdir -p "$G/pitfalls"
+for n in 1 2 3; do
+  printf -- '---\ntype: Pitfall\ntitle: pitfall %s\nsources:\n  - resource: https://example.com/pr/%s\n---\n%s\n' \
+    "$n" "$n" "$(printf 'x%.0s' $(seq 1 400))" > "$G/pitfalls/p$n.md"
+done
+printf -- '---\nokf_version: "0.2"\nbudget: 1000\n---\n# Overview\n' > "$G/index.md"
+GOUT="$(bash "$SUT" "$G")"
+assert "footer names the index budget" 'printf "%s" "$GOUT" | grep -q "/ cap 1000$"'
+assert "entries past the index budget are truncated" 'printf "%s" "$GOUT" | grep -q "^Truncated for context budget"'
+GARG="$(bash "$SUT" "$G" 99999)"
+assert "a cap argument wins over the index budget" 'printf "%s" "$GARG" | grep -q "/ cap 99999$" && ! printf "%s" "$GARG" | grep -q "^Truncated"'
+printf -- '---\nokf_version: "0.2"\nbudget: lots\n---\n# Overview\n' > "$G/index.md"
+GERR="$(bash "$SUT" "$G" 2>&1 >/dev/null)" && GEXIT=0 || GEXIT=$?
+assert "a budget that is not a positive integer fails with exit 65" '[ "$GEXIT" -eq 65 ]'
+assert "the failure names the budget value" 'printf "%s" "$GERR" | grep -q "budget: lots"'
+rm -rf "$G"
+
 echo "Test: bundle with no concepts (Review Focus 4)"
 E="$(mktemp -d)"
 printf -- '---\nokf_version: "0.2"\n---\n# Overview — empty\n' > "$E/index.md"
