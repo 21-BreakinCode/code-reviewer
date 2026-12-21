@@ -285,8 +285,15 @@ assert "an empty draft body shows the no-body line and writes an empty file" \
 run_case '.review_draft = {"event": "Hold", "body": 7}'
 assert "a draft with the event Hold and a body that is not text is refused" \
   '[ "$RC" -eq 1 ] && grep -qxF "error: review_draft.event: use one of Request changes, Comment, Approve" <<<"$OUT" && grep -qxF "error: review_draft.body: write the review body as text, or an empty text for no body" <<<"$OUT"'
-run_case ".review_draft = {\"event\": \"Comment\", \"body\": \"It works today ${EM_DASH_TEXT:-—} keep it.\"}"
-assert "the draft body follows the style rules" '[ "$RC" -eq 1 ] && grep -qF "error: review_draft.body: replace the em-dash" <<<"$OUT"'
+run_case '.review_draft = null'
+assert "a review draft of null is refused with an error line, not a crash" \
+  '[ "$RC" -eq 1 ] && grep -qxF "error: review_draft: write an object with event and body, or remove the key" <<<"$OUT" && ! grep -q "Traceback" <<<"$OUT"'
+# The post hook judges the style of the body, and the user can post it as it is (Step 6), so the builder keeps it.
+EM_DASH_BODY="It works today ${EM_DASH_TEXT:-—} don't change it."
+run_case ".review_draft = {\"event\": \"Comment\", \"body\": \"$EM_DASH_BODY\"}"
+case_files
+assert "the builder leaves the style of the draft body to the post hook" \
+  '[ "$RC" -eq 0 ] && [ "$(cat "$CASE_DIR/review-body.md")" = "$EM_DASH_BODY" ]' || echo "$OUT"
 
 echo "Test: a reply that asks for another fix changes the options"
 # The user asked to rename the call in this PR instead of keeping an alias. The reply loop rewrote fix b and suggests it.

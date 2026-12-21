@@ -341,7 +341,8 @@ def page_errors(findings, page):
     errors += [error for i, entry in enumerate(page.get('thread', [])) for error in thread_errors(f'thread[{i}]', entry, ids)]
     errors += [error for i, item in enumerate(page.get('followup', [])) for error in followup_errors(f'followup[{i}]', item)]
     errors += decision_errors(page)
-    errors += review_draft_errors(page.get('review_draft'))
+    if 'review_draft' in page:
+        errors += review_draft_errors(page['review_draft'])
     version = page.get('version', 1)
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         errors.append('version: write a whole number, 1 or more')
@@ -362,10 +363,8 @@ def thread_errors(where, entry, finding_ids):
 
 
 def review_draft_errors(draft):
-    if draft is None:
-        return []
     if not isinstance(draft, dict):
-        return ['review_draft: write an object with event and body']
+        return ['review_draft: write an object with event and body, or remove the key']
     errors = []
     if draft.get('event') not in REVIEW_DRAFT_EVENTS:
         errors.append(f'review_draft.event: use one of {", ".join(REVIEW_DRAFT_EVENTS)}')
@@ -440,8 +439,6 @@ def prose(page):
         yield f'thread[{i}].answer', entry['answer']  # the question is the reader's own text
     for i, item in enumerate(page.get('followup', [])):
         yield f'followup[{i}]', f'{item["title"]} {item["text"]}'
-    if 'review_draft' in page:
-        yield 'review_draft.body', page['review_draft']['body']
 
 
 def style_errors(page):
