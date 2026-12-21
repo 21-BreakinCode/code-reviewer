@@ -65,7 +65,7 @@ __LOOPS__:
   - 'PR 有新的 commit：/code-reviewer:re-review 檢查舊發現，並在新的 head 上重新完整審查。'
 
 __COMMANDS_TITLE__: '指令'
-__COMMANDS_INTRO__: '審查 PR、讓審查認識你的 repo，以及清掉舊的審查。'
+__COMMANDS_INTRO__: '審查或逐步看懂 PR、讓審查認識你的 repo，以及清掉舊的審查。'
 __COMMAND_GROUPS__:
   - __ICON__: 'shield-check'
     __NAME__: '審查'
@@ -75,6 +75,8 @@ __COMMAND_GROUPS__:
         __BODY__: '執行五個審查員，並建置審查頁面。'
       - __USAGE__: '/code-reviewer:re-review <pr>'
         __BODY__: '有新的 commit 後，檢查上次的發現，並審查新的 head。'
+      - __USAGE__: '/code-reviewer:walkthrough <pr>'
+        __BODY__: '逐步看懂一個 PR，每一步有圖與檢查問題。'
   - __ICON__: 'book-open'
     __NAME__: '政策'
     __NOTE__: '讓審查認識這個 repo。'

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.12.0 — 2026-12-22
+
+- **feat:** `/code-reviewer:walkthrough <pr-number>` walks you through a PR in the chat, one stop at a time. It maps the changed files and the files outside the diff that name them, with the new `lib/pr-impact.sh`. Then it picks 3 to 6 stops: goal, entry point, core change, ripple, and proof. Each stop gives a short plain account, an ASCII diagram that adds one part to the diagram of the last stop, the key diff lines, and one check question. It ends with an impact table and changes no file or branch.
+- **feat:** when every finding has a final call, the review page shows the GitHub review draft as its first panel, "Review draft". The draft lives in `page.json` as `review_draft`, and the builder writes `review-body.md` from it, so the page and the posted body are the same text.
+- **feat:** a review page shows only the answers to the last reply. An answer that an earlier page showed is done, so the next version leaves it out, and a later answer in a panel takes the place of the earlier one. `page.json` and `history/` keep every entry.
+- **fix:** after a Discuss call, the next page suggests the call of the severity of the finding: Block for critical and important, Suggest for suggestion. Before, it suggested Discuss again, and the line "Your answer in an earlier reply" named Discuss.
+- **test:** `eval/walkthrough-pr/` checks how well the walkthrough teaches. A Haiku learner reads each lesson of PRs 11, 12, and 13 and takes a quiz of 8 questions on the PR. A shell script grades the letters against an answer key.
+
 ## 3.11.0 — 2026-12-21
 
 - **feat:** each repository sets its own policy budget. The policy reviewer loads at most 30,000 characters of the policy and drops each file past that budget. A `budget: <characters>` line in the frontmatter of the policy dir's `index.md` now changes the budget for that repository. A cap argument to `lib/load-policy.sh` still wins. A `budget:` value that is not a positive whole number stops the loader with exit 65 and names the value. `refresh-policy` keeps the line when it writes `index.md` again.
