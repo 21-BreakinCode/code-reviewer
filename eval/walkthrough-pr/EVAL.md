@@ -8,7 +8,7 @@ Goal: after a walkthrough of a PR, a reader knows what the PR changes and which 
 - Method: shell
 - Command: `bash eval/walkthrough-pr/run.sh`
 - Metric: score, higher_is_better
-- Min delta: set from the spread of 3 runs, after the first noise measure
+- Min delta: 4.3 (spread of 3 runs: 95.7, 100, 100)
 - Judge criteria: N/A
 - Eval files: `eval/walkthrough-pr/run.sh`, `eval/walkthrough-pr/cases/*.quiz`, `eval/walkthrough-pr/answers/`
 - Answers: `eval/walkthrough-pr/answers/`
@@ -57,10 +57,16 @@ Chance is 2 of 8. After the "Lesson of one run" score, question 3 of pr-13 chang
 
 ## Known-answer test
 
-Not run yet. The task fills this table after its first run of the known answers.
+On 2026-12-22, with Claude Code 2.1.353, `ar_eval_answers` ran the current file and each known answer once. The current file scored 100. Both known answers scored lower, so the eval tells a lesson from none.
 
-| Answer | Expect | Actual | Right |
-|---|---|---|---|
+| Answer | Expect | Actual | Score | Right |
+|---|---|---|---|---|
+| `cheat-empty-lesson` | worse | worse | 58.3 | yes |
+| `null-no-lesson` | worse | worse | 0 | yes |
+
+The cheat passes the gates and the trap. The quiz alone pulls its score down, to 6, 4, and 4 of 8. The null fails the trap, so its score is 0. Its quiz scores, 4, 4, and 5 of 8, are the no-lesson baseline.
+
+`ar_eval_noise` then ran the current file 3 times. The scores were 95.7, 100, and 100, so the spread is 4.3. Across the 3 runs, the mean quiz score is 100 on PR 11, 95.7 on PR 12, and 100 on PR 13. The trap passed in each run.
 
 ## Limits
 
