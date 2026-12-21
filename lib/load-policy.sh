@@ -7,23 +7,35 @@
 #
 # Priority = role-dir order: red-flags, pitfalls, hotspots, domain-traps,
 # review-patterns, conventions; then index.md body last.
+#
+# Cap: the cap-chars argument, else `budget:` in the index.md frontmatter,
+# else 30000.
 set -euo pipefail
 
 dir="${1:-}"
-cap="${2:-30000}"
 [[ -n "$dir" && -d "$dir" ]] || {
   echo "Usage: $(basename "$0") <bundle-dir> [cap-chars]" >&2
   exit 64
 }
 
+_fm() {  # extract frontmatter block of <file>
+  awk 'NR==1&&/^---/{f=1;next} f&&/^---/{exit} f{print}' "$1"
+}
+
+index_budget=""
+if [[ -f "$dir/index.md" ]]; then
+  index_budget="$(_fm "$dir/index.md" | sed -n 's/^budget:[[:space:]]*//p' | head -1 | sed 's/[[:space:]]*$//')"
+fi
+if [[ -n "$index_budget" && ! "$index_budget" =~ ^[1-9][0-9]*$ ]]; then
+  echo "$(basename "$0"): $dir/index.md has budget: $index_budget, which is not a positive whole number of characters" >&2
+  exit 65
+fi
+cap="${2:-${index_budget:-30000}}"
+
 today="$(date +%F)"
 role_dirs=(red-flags pitfalls hotspots domain-traps review-patterns conventions)
 
 included=(); stale_list=(); truncated=(); skipped_dep=(); skipped_malformed=(); total=0
-
-_fm() {  # extract frontmatter block of <file>
-  awk 'NR==1&&/^---/{f=1;next} f&&/^---/{exit} f{print}' "$1"
-}
 
 _emit() {  # <file> ; returns 1 if skipped/truncated
   local f="$1" fm status stale title type tier flag="" chunk size rel

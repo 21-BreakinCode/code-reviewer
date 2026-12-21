@@ -93,7 +93,7 @@ sign-off (→ trust tier human-reviewed). Do not proceed without approval.
 On approval, write each concept `.md` into its role subdir. **Dedupe by
 `sources[].resource`** (never write a concept whose resource already appears in
 the bundle). Regenerate `index.md` (okf_version + grouped listing, preserving
-any curated prose). Prepend a dated entry to `log.md`. Writes are plain file
+any curated prose and the `budget:` line). Prepend a dated entry to `log.md`. Writes are plain file
 writes. Do NOT `git commit` the policy dir.
 
 ## Step 7 — Advance the watermark (only after a successful write)

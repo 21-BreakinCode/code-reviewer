@@ -22,6 +22,8 @@ claude plugin install code-reviewer@21-cc-plugins
 |---|---|---|
 | `CODE_REVIEWER_POLICY_DIR` | `—` | Repo review-policy dir. A relative value resolves against the main clone root. Unset means the policy layer is off. |
 
+The policy reviewer loads at most 30,000 characters of the policy. It drops each file past that budget from the review. To change the budget for one repository, set `budget: <characters>` in the frontmatter of the policy dir's `index.md`.
+
 ---
 
 Part of the [21-cc-plugins](https://github.com/21-BreakinCode/cc-plugins) marketplace.
