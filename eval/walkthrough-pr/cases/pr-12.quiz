@@ -1,0 +1,55 @@
+1. Which file did the PR change so that the next page offers the new fix that a reply asked for?
+A. lib/build-review-page.py
+B. lib/reply_hook.py
+C. references/reply-loop.md
+D. agents/review-page-builder.md
+answer: C
+
+2. After the PR, which comment on a finding still makes Claude ask in the chat before it changes anything?
+A. "Suggest another fix"
+B. "Make this a Nit, not a Block"
+C. "Reword the title"
+D. "Ask the author another question"
+answer: B
+
+3. At most how many fixes can a finding keep after a reply changes it?
+A. 3
+B. 4
+C. 6
+D. 10
+answer: C
+
+4. The decision of the finding names no fix. Where does the new fix go?
+A. First, and the fixes get the ids a, b, c in order
+B. Last, with the next free id
+C. In place of fix a
+D. Into a new finding
+answer: A
+
+5. Which text in front of gh lets a body that breaks the style pass?
+A. CODE_REVIEWER_FORCE=1
+B. REVIEW_BODY_OK=1
+C. CODE_REVIEWER_SKIP_HOOK=1
+D. CODE_REVIEWER_STYLE_OK=1
+answer: D
+
+6. The command is: CODE_REVIEWER_STYLE_OK=1 gh pr review 7 --approve && gh pr comment 7 -b hi. The body "hi" breaks the style. What happens?
+A. Both gh calls pass
+B. The hook passes the command and prints a warning
+C. The hook stops the command, because the marker covers only the gh call it stands in front of
+D. The hook stops only the gh pr review call
+answer: C
+
+7. Where does the posted review take each fix from?
+A. The fix that decisions.<id>.fix names in the latest page.json
+B. The fixes in findings.json
+C. Always the first fix of the finding
+D. The text of the last reply
+answer: A
+
+8. The hook cannot read the body file of a call. What does its reason say now?
+A. Nothing, because the call passes
+B. The read rule only
+C. Only that Claude must run the command again with the marker
+D. The read rule, and the rule to show the problem to the user and ask
+answer: D

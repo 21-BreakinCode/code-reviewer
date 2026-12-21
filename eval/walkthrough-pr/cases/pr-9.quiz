@@ -1,0 +1,55 @@
+1. What is the title of the callout of a finding with one answer?
+A. Answers
+B. Your question
+C. Claude's answer
+D. Discussion
+answer: B
+
+2. Which line starts each entry in the callout?
+A. Q:
+B. Question <n>:
+C. From your reply:
+D. You asked in version <n>:
+answer: D
+
+3. Which kind of callout holds the answers?
+A. info
+B. warn
+C. ok
+D. err
+answer: A
+
+4. In which order does a finding panel show its parts?
+A. The call question, then the proof, then the answers
+B. The proof, then the answers, then the call question
+C. The answers, then the proof, then the call question
+D. The answers, then the call question, then the proof
+answer: C
+
+5. The user skipped a finding in this round and asked a question on it. Where does the answer show?
+A. In the panel of that finding
+B. Nowhere, because the finding has no panel
+C. In the Overview panel
+D. In the panel "Your questions", which names the finding
+answer: D
+
+6. Which line does the panel "What changed" add?
+A. New answers to your questions: <finding ids>
+B. Answered: <finding ids>
+C. Questions closed: <finding ids>
+D. No line
+answer: A
+
+7. A finding has a Block call of this round and a new answer. Is its panel folded?
+A. Yes, every Block call folds the panel
+B. No, a panel with a new answer stays open
+C. The panel is dropped from the page
+D. The panel moves to the end of the page
+answer: B
+
+8. In which order does the callout list the entries of one finding?
+A. Oldest first
+B. By the length of the answer
+C. Newest first
+D. In the order of the findings
+answer: C

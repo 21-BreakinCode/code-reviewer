@@ -1,0 +1,55 @@
+1. When does the tab of a finding get the mark?
+A. When the finding has no call yet in page.json
+B. When its panel is open and another finding panel is folded
+C. When the finding is critical or important
+D. When the last reply asked a question on the finding
+answer: B
+
+2. A page has three findings, and none of them is folded. How many tabs get the mark?
+A. None
+B. One
+C. Two
+D. Three
+answer: A
+
+3. Which function adds the mark?
+A. mark_open_tabs
+B. render_navbar_tabs
+C. add_navbar
+D. finding_tab_marks
+answer: C
+
+4. When is the mark set?
+A. When the navbar script runs on page load
+B. Each time the user clicks Show or Hide
+C. When the user picks a call on the page
+D. When the page is built
+answer: D
+
+5. How does the builder find the finding panels in the page?
+A. By the severity label at the start of each panel heading
+B. By an id prefix that each finding panel has
+C. By a data attribute that the am renderer adds
+D. By the panels that come after "Architecture after"
+answer: A
+
+6. What changes on a marked tab?
+A. The tab text turns bold
+B. A red dot shows after the tab text
+C. The tab moves to the front of the navbar
+D. Its letter pill turns to the warn color, with a thin ring
+answer: D
+
+7. Which file holds the look of the mark?
+A. lib/review-navbar.js
+B. lib/review-navbar.css
+C. lib/themes/github.css
+D. lib/am.mjs
+answer: B
+
+8. The PR also fixes the navbar on a phone. Below which page width does that fix apply?
+A. 600 px
+B. 760 px
+C. 900 px
+D. 1024 px
+answer: B
