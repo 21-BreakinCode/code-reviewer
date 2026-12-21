@@ -744,9 +744,9 @@ def changes_panel(page, previous, snippets, answered_ids):
 
 
 def question_entries(entries, name_finding):
-    """Like entries, newest first, with no bold label: the reader scans them in order as one attention point."""
+    """Like entries with no bold label: the reader scans them in order as one attention point."""
     lines = []
-    for entry in sorted(entries, key=lambda entry: -entry['version']):
+    for entry in entries:
         about = f', on `{entry["finding"]}`' if name_finding and entry.get('finding') else ''
         quoted = [f'> {line}' for line in entry['question'].strip().split('\n')]
         lines += ['', f'You asked in version {entry["version"]}{about}:', '', *quoted, '', one_line(entry['answer'])]
@@ -837,15 +837,16 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
     }
     skipped_ids = [finding['id'] for finding in ordered_findings if calls_this_round.get(finding['id']) == DROPPED_CALL]
     # An answer shows in the panel of its finding. An answer with no finding, or on a finding skipped in this round, has no panel.
-    thread = page.get('thread', [])
+    # An answer that an earlier page showed is done, so only the answers to the last reply show.
+    last_reply_version = page.get('version', 1) - 1
+    answers_to_last_reply = [entry for entry in page.get('thread', []) if entry['version'] == last_reply_version]
     questions_of = {
-        finding['id']: [entry for entry in thread if entry.get('finding') == finding['id']]
+        finding['id']: [entry for entry in answers_to_last_reply if entry.get('finding') == finding['id']]
         for finding in ordered_findings
         if finding['id'] not in skipped_ids
     }
-    other_questions = [entry for entry in thread if entry.get('finding') not in questions_of]
-    last_reply_version = page.get('version', 1) - 1
-    answered_ids = [fid for fid, entries in questions_of.items() if any(entry['version'] == last_reply_version for entry in entries)]
+    other_questions = [entry for entry in answers_to_last_reply if entry.get('finding') not in questions_of]
+    answered_ids = [fid for fid, entries in questions_of.items() if entries]
     lines = [
         '---',
         'template: doc',

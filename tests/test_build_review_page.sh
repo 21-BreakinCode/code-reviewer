@@ -210,11 +210,14 @@ assert "with every answer in a panel, no top panel and no tab" '! grep -qxF "## 
 assert "What changed names the finding with a new answer" 'grep -qxF -- "- New answers to your questions: \`total-has-no-test\`." "$D2"'
 
 run_from "$V2" '.version = 3 | .changes = ["You asked one more question."]
-  | .thread += [{"version": 2, "finding": "total-has-no-test", "question": "And the other callers?", "answer": "No other file calls `total`."}]'
-assert "two answers build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+  | .thread += [{"version": 2, "finding": "total-has-no-test", "question": "And the other callers?", "answer": "No other file calls `total`."},
+    {"version": 1, "question": "Is the diagram right?", "answer": "Yes. It shows the code at the PR head."}]'
+assert "answers of two replies build" '[ "$RC" -eq 0 ]' || echo "$OUT"
 TEST_PANEL="$(panel_body "$DC" "## Suggestion: No test calls")"
-assert "two answers share one callout, newest first" \
-  '[ "$(line_after_head "$DC" "## Suggestion: No test calls")" = "\`\`\`callout info Your questions" ] && [ "$(first_line_of "$TEST_PANEL" "You asked in version 2:")" -lt "$(first_line_of "$TEST_PANEL" "You asked in version 1:")" ]'
+assert "a later answer takes the place of the earlier one in the panel" \
+  '[ "$(line_after_head "$DC" "## Suggestion: No test calls")" = "\`\`\`callout info Your question" ] && grep -qxF "You asked in version 2:" <<<"$TEST_PANEL" && ! grep -qF "You asked in version 1" <<<"$TEST_PANEL"'
+assert "an answer to an earlier reply with no finding leaves the page" '! grep -qxF "## Your questions" "$DC" && ! grep -qF "Is the diagram right?" "$DC"'
+assert "page.json history keeps every thread entry" '[ "$(jq ".thread | length" "$(dirname "$DC")/history/v3.page.json")" -eq 3 ]'
 
 run_from "$REVIEW" '.version = 2 | .changes = ["You asked about the diagram."]
   | .thread = [{"version": 1, "question": "Is the diagram right?", "answer": "Yes. It shows the code at the PR head."}]'
@@ -238,6 +241,7 @@ BLOCK_V2="$(dirname "$P")"
 run_from "$BLOCK_V2" '.version = 3 | .changes = ["You kept Block."]'
 assert "an older answer lets that panel fold" \
   '[ "$RC" -eq 0 ] && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 1 ] && grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC"' || echo "$OUT"
+assert "an answer that an earlier page showed is not shown again" '! grep -qF "You asked in version 1" "$DC" && ! grep -qF "Who calls it?" "$DC"'
 assert "next to a folded finding, only the open finding tab is marked" '[ "$(discussion_tab_texts "$P")" = "Suggestion: No test covers \`total\`" ]'
 DISCUSSION_HREF="$(nav_tabs "$P" | grep -F ' data-rp-in-discussion>' | sed 's/.* href="#\([^"]*\)".*/\1/' || true)"
 assert "the marked tab links to the open finding panel" \
