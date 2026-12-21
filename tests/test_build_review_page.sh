@@ -114,6 +114,7 @@ assert "page CSS has the Primer light and dark colors" 'grep -qF "#0969da" "$PAG
 assert "mode picker stays" 'grep -qF "<label class=\"am-pick\">Mode<select data-am=\"mode\">" "$PAGE"'
 assert "version 1 has no What changed panel" '! grep -q "^## What changed" "$D"'
 assert "version 1 is kept in history" '[ -f "$REVIEW/history/v1.page.json" ] && [ -f "$REVIEW/history/v1.html" ] && grep -qxF "VERSION=1" <<<"$OUT"'
+assert "a page with no review draft writes no review body" '[ ! -e "$REVIEW/review-body.md" ] && ! grep -qxF "## Review draft" "$D"'
 
 echo "Test: version 2 after a reply"
 V2="$(mktemp -d "$T/case.XXXXXX")"
@@ -172,6 +173,19 @@ assert "the Overview names the skipped finding" \
   'grep -qxF "* Skipped by your call: \`total-has-no-test\`. Ask in the chat to bring one back." "$DC"'
 assert "a Discuss call stays open" '! grep -q "<section class=\"am-panel\" data-rp-fold" "$P" && grep -qxF "## Important: New code on main still calls the old helper" "$DC"'
 
+echo "Test: a Discuss call is not the suggested call"
+run_case '.decisions = {"caller-uses-removed-helper": {"call": "Discuss", "fix": "b", "round": 1}, "total-has-no-test": {"call": "Discuss", "round": 1}}'
+case_files
+assert "two Discuss calls build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an important finding with a Discuss call suggests Block" \
+  'grep -A2 -xF "[caller-uses-removed-helper] Your call on this finding?" "$DC" | grep -qxF "* Block | must change before merge"'
+assert "a suggestion finding with a Discuss call suggests Suggest" \
+  'grep -A3 -xF "[total-has-no-test] Your call on this finding?" "$DC" | grep -qxF "* Suggest | recommended, the author decides"'
+assert "the page suggests Discuss for no finding" '! grep -qxF "* Discuss | talk it over with Claude first" "$DC"'
+assert "the earlier-answer line leaves out a Discuss call" '! grep -qF "Your answer in an earlier reply: **Discuss**" "$DC"'
+assert "the earlier-answer line still names the picked fix" \
+  'grep -qxF "Your answer in an earlier reply: fix **b**. The page suggests it again." "$DC" && grep -A2 -xF "[caller-uses-removed-helper] Which fix?" "$DC" | grep -qxF "* b. Keep a short alias"'
+
 echo "Test: an answer sits in the panel of its finding"
 panel_body() { awk -v head="$2" 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' "$1"; }
 line_after_head() { awk -v head="$2" 'found { print; exit } index($0, head) == 1 { found = 1 }' "$1"; }
@@ -197,11 +211,14 @@ assert "with every answer in a panel, no top panel and no tab" '! grep -qxF "## 
 assert "What changed names the finding with a new answer" 'grep -qxF -- "- New answers to your questions: \`total-has-no-test\`." "$D2"'
 
 run_from "$V2" '.version = 3 | .changes = ["You asked one more question."]
-  | .thread += [{"version": 2, "finding": "total-has-no-test", "question": "And the other callers?", "answer": "No other file calls `total`."}]'
-assert "two answers build" '[ "$RC" -eq 0 ]' || echo "$OUT"
+  | .thread += [{"version": 2, "finding": "total-has-no-test", "question": "And the other callers?", "answer": "No other file calls `total`."},
+    {"version": 1, "question": "Is the diagram right?", "answer": "Yes. It shows the code at the PR head."}]'
+assert "answers of two replies build" '[ "$RC" -eq 0 ]' || echo "$OUT"
 TEST_PANEL="$(panel_body "$DC" "## Suggestion: No test calls")"
-assert "two answers share one callout, newest first" \
-  '[ "$(line_after_head "$DC" "## Suggestion: No test calls")" = "\`\`\`callout info Your questions" ] && [ "$(first_line_of "$TEST_PANEL" "You asked in version 2:")" -lt "$(first_line_of "$TEST_PANEL" "You asked in version 1:")" ]'
+assert "a later answer takes the place of the earlier one in the panel" \
+  '[ "$(line_after_head "$DC" "## Suggestion: No test calls")" = "\`\`\`callout info Your question" ] && grep -qxF "You asked in version 2:" <<<"$TEST_PANEL" && ! grep -qF "You asked in version 1" <<<"$TEST_PANEL"'
+assert "an answer to an earlier reply with no finding leaves the page" '! grep -qxF "## Your questions" "$DC" && ! grep -qF "Is the diagram right?" "$DC"'
+assert "page.json history keeps every thread entry" '[ "$(jq ".thread | length" "$(dirname "$DC")/history/v3.page.json")" -eq 3 ]'
 
 run_from "$REVIEW" '.version = 2 | .changes = ["You asked about the diagram."]
   | .thread = [{"version": 1, "question": "Is the diagram right?", "answer": "Yes. It shows the code at the PR head."}]'
@@ -225,6 +242,7 @@ BLOCK_V2="$(dirname "$P")"
 run_from "$BLOCK_V2" '.version = 3 | .changes = ["You kept Block."]'
 assert "an older answer lets that panel fold" \
   '[ "$RC" -eq 0 ] && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\" id=" "$P")" -eq 1 ] && grep -qxF "## Important: New code on main still calls the old helper {meta=\"Your call: Block, fix b\"}" "$DC"' || echo "$OUT"
+assert "an answer that an earlier page showed is not shown again" '! grep -qF "You asked in version 1" "$DC" && ! grep -qF "Who calls it?" "$DC"'
 assert "next to a folded finding, only the open finding tab is marked" '[ "$(discussion_tab_texts "$P")" = "Suggestion: No test covers \`total\`" ]'
 DISCUSSION_HREF="$(nav_tabs "$P" | grep -F ' data-rp-in-discussion>' | sed 's/.* href="#\([^"]*\)".*/\1/' || true)"
 assert "the marked tab links to the open finding panel" \
@@ -244,6 +262,38 @@ assert "version 2 with a changed finding builds" '[ "$RC" -eq 0 ]' || echo "$OUT
 assert "the changed finding stays open, the unchanged one folds" \
   'grep -qxF "## Suggestion: No test calls \`total\`" "$V3/pr7-review.md" && [ "$(grep -c "<section class=\"am-panel\" data-rp-fold=\"closed\"" "$V3/pr7-review.html")" -eq 1 ]'
 assert "the changed finding next to a folded one is marked" '[ "$(discussion_tab_texts "$V3/pr7-review.html")" = "Suggestion: No test calls \`total\`" ]'
+
+echo "Test: the review draft is the first panel"
+DRAFT_BODY='## Suggestion\n\nRecommended. You decide. If you keep the code, a short reason is enough.\n\n1. **No test covers `total`.** One test keeps the sum right after a change.\n'
+run_from "$REVIEW" ".version = 2 | .changes = [\"Every finding has a call, so Claude drafted the review.\"]
+  | .review_draft = {\"event\": \"Comment\", \"body\": \"$DRAFT_BODY\"}"
+CASE_DIR="$(dirname "$DC")"
+assert "a page with a review draft builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "the review draft is the first panel, before What changed" \
+  '[ "$(grep -o "<h2>[^<]*</h2>" "$P" | head -2 | paste -sd "|" -)" = "<h2>Review draft</h2>|<h2>What changed since version 1</h2>" ]'
+assert "the draft panel names the event" 'grep -qxF "Claude posts this review as **Comment** after your OK in the chat. To change it, write a comment on this panel and press Reply, or answer in the chat." "$DC"'
+assert "the body sits in one code block" \
+  'grep -A1 -xF "\`\`\`md title=\"review-body.md\"" "$DC" | grep -qxF "## Suggestion" && grep -q "10 panels" <<<"$OUT" && ! grep -q "<h2>Suggestion</h2>" "$P"'
+assert "review-body.md holds the body byte for byte" 'cmp -s <(jq -j ".review_draft.body" "$CASE_DIR/page.json") "$CASE_DIR/review-body.md"'
+
+run_case '.review_draft = {"event": "Approve", "body": ""}'
+case_files
+assert "an empty draft body builds" '[ "$RC" -eq 0 ]' || echo "$OUT"
+assert "an empty draft body shows the no-body line and writes an empty file" \
+  'grep -qxF "The review has no body, so it posts with no text." "$DC" && [ -f "$CASE_DIR/review-body.md" ] && [ ! -s "$CASE_DIR/review-body.md" ]'
+
+run_case '.review_draft = {"event": "Hold", "body": 7}'
+assert "a draft with the event Hold and a body that is not text is refused" \
+  '[ "$RC" -eq 1 ] && grep -qxF "error: review_draft.event: use one of Request changes, Comment, Approve" <<<"$OUT" && grep -qxF "error: review_draft.body: write the review body as text, or an empty text for no body" <<<"$OUT"'
+run_case '.review_draft = null'
+assert "a review draft of null is refused with an error line, not a crash" \
+  '[ "$RC" -eq 1 ] && grep -qxF "error: review_draft: write an object with event and body, or remove the key" <<<"$OUT" && ! grep -q "Traceback" <<<"$OUT"'
+# The post hook judges the style of the body, and the user can post it as it is (Step 6), so the builder keeps it.
+EM_DASH_BODY="It works today ${EM_DASH_TEXT:-—} don't change it."
+run_case ".review_draft = {\"event\": \"Comment\", \"body\": \"$EM_DASH_BODY\"}"
+case_files
+assert "the builder leaves the style of the draft body to the post hook" \
+  '[ "$RC" -eq 0 ] && [ "$(cat "$CASE_DIR/review-body.md")" = "$EM_DASH_BODY" ]' || echo "$OUT"
 
 echo "Test: a reply that asks for another fix changes the options"
 # The user asked to rename the call in this PR instead of keeping an alias. The reply loop rewrote fix b and suggests it.
@@ -351,5 +401,17 @@ assert "missing head names the fetch command" '[ "$RC" -eq 1 ] && grep -qF "git 
 echo "Test: usage"
 set +e; python3 "$BUILD" >/dev/null 2>&1; RC=$?; set -e
 assert "no arguments exits 64" '[ "$RC" -eq 64 ]'
+
+echo "Test: the reply loop uses the review draft"
+LOOP="$DIR/../references/reply-loop.md"
+loop_step() { sed -n "/^## Step $1:/,/^## Step $(($1 + 1)):/p" "$LOOP"; }
+assert "Step 3 removes the review draft" 'loop_step 3 | grep -qF -- "- \`review_draft\`: remove it."'
+assert "Step 3 says that a Discuss call is not suggested again" 'loop_step 3 | grep -qF "A Discuss call is the exception"'
+assert "Step 3 says that the page shows only the answers of this reply" 'loop_step 3 | grep -qF "The next page shows only the entries of this reply"'
+assert "Step 5 puts the draft in review_draft and builds the same version again" \
+  'loop_step 5 | grep -qF "Put the draft into \`page.json\` as \`review_draft\`" && loop_step 5 | grep -qF "Keep \`version\`, and run the builder of Step 3 again"'
+assert "Step 6 fixes the body through review_draft.body" 'loop_step 6 | grep -qF "For \"Fix the body\", change \`review_draft.body\`"'
+assert "Step 7 of review-pr names the review draft panel" 'sed -n "/^## Step 7/,\$p" "$DIR/../commands/review-pr.md" | grep -qF "\"Review draft\""'
+assert "the page builder agent never writes a review draft" 'grep -qF "Only the reply loop writes \`review_draft\`" "$DIR/../agents/review-page-builder.md"'
 
 finish

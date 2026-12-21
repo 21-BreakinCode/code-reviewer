@@ -65,7 +65,7 @@ __LOOPS__:
   - 'New commits on the pull request: /code-reviewer:re-review checks the old findings and runs the full review again on the new head.'
 
 __COMMANDS_TITLE__: 'Commands'
-__COMMANDS_INTRO__: 'Review a pull request, teach the review your repository, and clean up old reviews.'
+__COMMANDS_INTRO__: 'Review or walk through a pull request, teach the review your repository, and clean up old reviews.'
 __COMMAND_GROUPS__:
   - __ICON__: 'shield-check'
     __NAME__: 'Review'
@@ -75,6 +75,8 @@ __COMMAND_GROUPS__:
         __BODY__: 'Run the five reviewers and build the review page.'
       - __USAGE__: '/code-reviewer:re-review <pr>'
         __BODY__: 'After new commits, check the last findings and review the new head.'
+      - __USAGE__: '/code-reviewer:walkthrough <pr>'
+        __BODY__: 'Walk through a pull request step by step, with diagrams and check questions.'
   - __ICON__: 'book-open'
     __NAME__: 'Policy'
     __NOTE__: 'Teach the review this repository.'

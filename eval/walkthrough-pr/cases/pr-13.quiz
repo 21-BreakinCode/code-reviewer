@@ -1,0 +1,55 @@
+1. What budget does the loader use when index.md has no budget line and it gets no cap argument?
+A. 20000 characters
+B. 30000 characters
+C. 50000 characters
+D. 100000 characters
+answer: B
+
+2. Which budget line in the frontmatter of index.md stops the loader with an error?
+A. budget:40000
+B. budget: 1
+C. budget: 040
+D. budget: 40000, with spaces after the number
+answer: C
+
+3. Where does the loader read the budget line from?
+A. Only from the frontmatter of index.md
+B. From any line of index.md
+C. From any .md file of the policy dir
+D. From log.md of the policy dir
+answer: A
+
+4. Which file did the PR change so that refresh-policy keeps the budget line when it writes index.md again?
+A. skills/refresh-policy/references/policy-file-format.md
+B. lib/learn-state.sh
+C. lib/load-policy.sh
+D. skills/refresh-policy/SKILL.md
+answer: D
+
+5. Which agent runs the loader, and with which arguments?
+A. policy-reviewer, with the policy dir and 30000
+B. policy-reviewer, with the policy dir only
+C. pr-review-orchestrator, with the policy dir only
+D. correctness-reviewer, with the policy dir only
+answer: B
+
+6. The frontmatter of index.md has two lines: "budget: 20000", then "budget: 50000". Which budget does the loader use?
+A. 20000 characters
+B. 50000 characters
+C. It stops with an error
+D. 30000 characters
+answer: A
+
+7. Which plugin version did the PR release?
+A. 3.10.0
+B. 3.10.1
+C. 3.12.0
+D. 3.11.0
+answer: D
+
+8. The policy dir has no index.md at all. What budget does the loader use?
+A. It stops with exit 65
+B. No budget at all
+C. 30000 characters
+D. 0 characters
+answer: C

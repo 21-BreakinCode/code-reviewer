@@ -92,6 +92,7 @@ FOLLOWUP_STATUS = {
 CALL_LABELS = tuple(label for label, _ in CALL_OPTIONS)
 FOLDED_CALLS = ('Block', 'Suggest', 'Nit')
 DROPPED_CALL = 'Skip'
+DISCUSS_CALL = 'Discuss'
 FOLD_NOTE_PREFIX = 'Your call: '
 FOLDED_PANEL_HEAD = re.compile(
     r'<section class="am-panel"( id="[^"]+">\n<header class="am-panel-head">[^\n]*?'
@@ -106,6 +107,8 @@ DISCUSSION_TAB_NOTE = '<span class="rp-visually-hidden">in discussion</span>'
 GITHUB_ACTION_LABELS = tuple(label for label, _ in GITHUB_ACTION_OPTIONS)
 POSTER_OPTIONS = (('Claude after my OK', 'Claude posts with gh'), ('Me', 'I post it on GitHub'))
 POSTER_LABELS = tuple(label for label, _ in POSTER_OPTIONS)
+REVIEW_DRAFT_EVENTS = tuple(label for label in GITHUB_ACTION_LABELS if label != 'Hold')
+REVIEW_BODY_FILE = 'review-body.md'
 REVIEW_DECISION_KEY = 'review'
 PR_FIELDS = (
     'number',
@@ -338,6 +341,8 @@ def page_errors(findings, page):
     errors += [error for i, entry in enumerate(page.get('thread', [])) for error in thread_errors(f'thread[{i}]', entry, ids)]
     errors += [error for i, item in enumerate(page.get('followup', [])) for error in followup_errors(f'followup[{i}]', item)]
     errors += decision_errors(page)
+    if 'review_draft' in page:
+        errors += review_draft_errors(page['review_draft'])
     version = page.get('version', 1)
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         errors.append('version: write a whole number, 1 or more')
@@ -354,6 +359,17 @@ def thread_errors(where, entry, finding_ids):
         errors.append(f'{where}.version: the page version that the question came from')
     if 'finding' in entry and entry['finding'] not in finding_ids:
         errors.append(f'{where}.finding: {entry["finding"]} is not in findings.json')
+    return errors
+
+
+def review_draft_errors(draft):
+    if not isinstance(draft, dict):
+        return ['review_draft: write an object with event and body, or remove the key']
+    errors = []
+    if draft.get('event') not in REVIEW_DRAFT_EVENTS:
+        errors.append(f'review_draft.event: use one of {", ".join(REVIEW_DRAFT_EVENTS)}')
+    if not isinstance(draft.get('body'), str):
+        errors.append('review_draft.body: write the review body as text, or an empty text for no body')
     return errors
 
 
@@ -742,10 +758,23 @@ def changes_panel(page, previous, snippets, answered_ids):
     return lines
 
 
+def review_draft_panel(draft):
+    lines = [
+        '## Review draft',
+        '',
+        f'Claude posts this review as **{draft["event"]}** after your OK in the chat. '
+        'To change it, write a comment on this panel and press Reply, or answer in the chat.',
+        '',
+    ]
+    if draft['body'].strip():
+        return lines + fenced(f'md title="{REVIEW_BODY_FILE}"', draft['body'].strip('\n').split('\n'))
+    return lines + ['The review has no body, so it posts with no text.']
+
+
 def question_entries(entries, name_finding):
-    """Like entries, newest first, with no bold label: the reader scans them in order as one attention point."""
+    """Like entries with no bold label: the reader scans them in order as one attention point."""
     lines = []
-    for entry in sorted(entries, key=lambda entry: -entry['version']):
+    for entry in entries:
         about = f', on `{entry["finding"]}`' if name_finding and entry.get('finding') else ''
         quoted = [f'> {line}' for line in entry['question'].strip().split('\n')]
         lines += ['', f'You asked in version {entry["version"]}{about}:', '', *quoted, '', one_line(entry['answer'])]
@@ -782,8 +811,12 @@ def finding_panel(finding, body, snippets, decision, folded, questions):
         detail = f' {one_line(fix["detail"])}' if fix.get('detail') else ''
         lines.append(f'- **{fix["id"]}.** {one_line(fix["label"]).rstrip(".")}.{detail}')
         lines += [f'  {i}. {one_line(step)}' for i, step in enumerate(fix.get('steps', []), 1)]
-    call = decision.get('call', SUGGESTED_CALL[finding['severity']])
-    earlier_parts = [f'**{decision["call"]}**' if 'call' in decision else '', f'fix **{decision["fix"]}**' if 'fix' in decision else '']
+    earlier_call_to_suggest = decision.get('call') if decision.get('call') != DISCUSS_CALL else None
+    call = earlier_call_to_suggest or SUGGESTED_CALL[finding['severity']]
+    earlier_parts = [
+        f'**{earlier_call_to_suggest}**' if earlier_call_to_suggest else '',
+        f'fix **{decision["fix"]}**' if 'fix' in decision else '',
+    ]
     earlier_answer = ', '.join(part for part in earlier_parts if part)
     if earlier_answer:
         lines += ['', f'Your answer in an earlier reply: {earlier_answer}. The page suggests it again.']
@@ -832,15 +865,16 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
     }
     skipped_ids = [finding['id'] for finding in ordered_findings if calls_this_round.get(finding['id']) == DROPPED_CALL]
     # An answer shows in the panel of its finding. An answer with no finding, or on a finding skipped in this round, has no panel.
-    thread = page.get('thread', [])
+    # An answer that an earlier page showed is done, so only the answers to the last reply show.
+    last_reply_version = page.get('version', 1) - 1
+    answers_to_last_reply = [entry for entry in page.get('thread', []) if entry['version'] == last_reply_version]
     questions_of = {
-        finding['id']: [entry for entry in thread if entry.get('finding') == finding['id']]
+        finding['id']: [entry for entry in answers_to_last_reply if entry.get('finding') == finding['id']]
         for finding in ordered_findings
         if finding['id'] not in skipped_ids
     }
-    other_questions = [entry for entry in thread if entry.get('finding') not in questions_of]
-    last_reply_version = page.get('version', 1) - 1
-    answered_ids = [fid for fid, entries in questions_of.items() if any(entry['version'] == last_reply_version for entry in entries)]
+    other_questions = [entry for entry in answers_to_last_reply if entry.get('finding') not in questions_of]
+    answered_ids = [fid for fid, entries in questions_of.items() if entries]
     lines = [
         '---',
         'template: doc',
@@ -848,6 +882,8 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         'lang: en',
         '---',
     ]
+    if 'review_draft' in page:
+        lines += [*review_draft_panel(page['review_draft']), '']
     if page.get('changes'):
         lines += [*changes_panel(page, previous, snippets, answered_ids), '']
     if other_questions:
@@ -990,6 +1026,8 @@ def build(review_dir, repo):
     draft_file.write_text(draft, encoding='utf-8')
     am_output = render_page(draft_file, page_file)
     add_navbar(page_file, pr)
+    if 'review_draft' in page:
+        (review_dir / REVIEW_BODY_FILE).write_text(page['review_draft']['body'], encoding='utf-8')
     history_dir.mkdir(exist_ok=True)
     shutil.copyfile(review_dir / 'page.json', history_dir / f'v{version}.page.json')
     shutil.copyfile(page_file, history_dir / f'v{version}.html')

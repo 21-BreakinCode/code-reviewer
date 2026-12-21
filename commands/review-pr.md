@@ -111,4 +111,4 @@ To fix the page during the same review, edit `<REVIEW_DIR>/page.json`, keep ever
 
 ## Step 7: The reply loop
 
-When the user pastes a reply from the page, read `${CLAUDE_PLUGIN_ROOT}/references/reply-loop.md` and follow it with the review that the reply title names. Each reply makes a new page version. The top of the page shows what changed and answers the questions of the user. When every finding has a call, Claude drafts the GitHub review and posts it after your approval.
+When the user pastes a reply from the page, read `${CLAUDE_PLUGIN_ROOT}/references/reply-loop.md` and follow it with the review that the reply title names. Each reply makes a new page version. The top of the page shows what changed and answers the questions of the user. When every finding has a call, Claude drafts the GitHub review. The page shows the draft as its first panel, "Review draft", and Claude posts it after your approval.
