@@ -97,7 +97,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 }
 ```
 
-- `version` is 1 for a new page. The reply loop in `references/reply-loop.md` makes the later versions, and adds `thread` for the questions of the user.
+- `version` is 1 for a new page. The reply loop in `references/reply-loop.md` makes the later versions, and adds `thread` for the questions of the user. Only the reply loop writes `review_draft`, so a first page never has it.
 - `changes`, `followup`, and `decisions` come from Step 3b. If `PRIOR_DIR` is empty, leave them out.
 - Only the reply loop writes `round` in a decision: the round of the reply that answered it. The builder folds a finding with a Block, Suggest, or Nit call of the current round, unless its panel holds an answer to a question of the last reply. It leaves out a finding with a Skip call of the current round.
 

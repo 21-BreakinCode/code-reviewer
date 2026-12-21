@@ -395,4 +395,16 @@ echo "Test: usage"
 set +e; python3 "$BUILD" >/dev/null 2>&1; RC=$?; set -e
 assert "no arguments exits 64" '[ "$RC" -eq 64 ]'
 
+echo "Test: the reply loop uses the review draft"
+LOOP="$DIR/../references/reply-loop.md"
+loop_step() { sed -n "/^## Step $1:/,/^## Step $(($1 + 1)):/p" "$LOOP"; }
+assert "Step 3 removes the review draft" 'loop_step 3 | grep -qF -- "- \`review_draft\`: remove it."'
+assert "Step 3 says that a Discuss call is not suggested again" 'loop_step 3 | grep -qF "A Discuss call is the exception"'
+assert "Step 3 says that the page shows only the answers of this reply" 'loop_step 3 | grep -qF "The next page shows only the entries of this reply"'
+assert "Step 5 puts the draft in review_draft and builds the same version again" \
+  'loop_step 5 | grep -qF "Put the draft into \`page.json\` as \`review_draft\`" && loop_step 5 | grep -qF "Keep \`version\`, and run the builder of Step 3 again"'
+assert "Step 6 fixes the body through review_draft.body" 'loop_step 6 | grep -qF "For \"Fix the body\", change \`review_draft.body\`"'
+assert "Step 7 of review-pr names the review draft panel" 'sed -n "/^## Step 7/,\$p" "$DIR/../commands/review-pr.md" | grep -qF "\"Review draft\""'
+assert "the page builder agent never writes a review draft" 'grep -qF "Only the reply loop writes \`review_draft\`" "$DIR/../agents/review-page-builder.md"'
+
 finish
