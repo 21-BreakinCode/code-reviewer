@@ -51,13 +51,13 @@ diff <(git -C "<REPO_ROOT>" grep -w '<name>' <HEAD_SHA> | cut -d: -f2- | sort -u
 
 | Tag | Look for |
 |---|---|
-| `injection` | untrusted input that reaches SQL, a shell, a template, a path, a header, or another interpreter |
+| `injection` | untrusted input, also when it comes from storage, that reaches SQL, a shell, a template, a path, a header, or a file that another program interprets |
 | `auth` | a missing or weakened authentication or authorization check, an IDOR, a privilege escalation |
 | `secret` | a credential, token, key, or password in the diff, including in tests and config |
 | `dependency` | a new or upgraded dependency with a known vulnerability, an unpinned install, or an unknown source |
 | `data-exposure` | sensitive data in logs, errors, responses, or URLs. Missing encryption at rest or in transit. |
 
-Trace each new input from where it enters to where it is used.
+Trace each new input from where it enters to where it is used. Trace each stored user value that the diff writes out to the program that opens the output.
 
 - critical: an exploitable injection, an auth bypass, a live secret in the diff.
 - important: missing validation at a trust boundary, a risky dependency, `data-exposure` of personal data.
