@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.12.1 — 2026-12-22
+
+- **fix:** `/code-reviewer:refresh-policy --since` takes a date only, `YYYY-MM-DD`. Before, the skill also offered a commit SHA, but `lib/mine-pr-signals.sh` puts the value into a GitHub date search.
+- **fix:** the `refresh-policy` skill writes the policy dir, the start date, and the base branch into each command as literal values. Before, it used shell variables, which do not last from one Bash call to the next.
+- **fix:** the PR comment in the review report follows the style that the review body hook checks: only `## Blocker` and `## Suggestion`, with no text before them. What the PR does well moves to its own "Done well" section, and the page builder reads it there.
+- **fix:** `/code-reviewer:review-pr` asks what the PR is about with two or three options drawn from the PR title and body. You can still type your own answer. Before, the step asked for free text only, and `AskUserQuestion` needs at least two options.
+- **fix:** the descriptions of the orchestrator and the page builder name `/code-reviewer:re-review` as a caller too.
+- **refactor:** the walkthrough and the answers on the review page have no fixed sentence or line limits. The prompts name the reader and the goal instead. The walkthrough still has 3 to 6 stops.
+- **refactor:** the MIT license of the ponytail rules moves from the simplicity reviewer prompt to `lib/ponytail.LICENSE`, so a review no longer loads it.
+- **docs:** the plugin rules give the paths of a repository that holds one plugin.
+
 ## 3.12.0 — 2026-12-22
 
 - **feat:** `/code-reviewer:walkthrough <pr-number>` walks you through a PR in the chat, one stop at a time. It maps the changed files and the files outside the diff that name them, with the new `lib/pr-impact.sh`. Then it picks 3 to 6 stops: goal, entry point, core change, ripple, and proof. Each stop gives a short plain account, an ASCII diagram that adds one part to the diagram of the last stop, the key diff lines, and one check question. It ends with an impact table and changes no file or branch.
