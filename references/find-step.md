@@ -24,7 +24,7 @@ In ONE message, launch `code-reviewer:<name>` with the Agent tool for each name.
 OUT_FILE=<REVIEW_DIR>/raw/<name>.json
 ```
 
-Wait until each agent returns. If an agent fails or writes no file, go on: the report names it as an error, and the verdict is then not an approval.
+Claude Code sends a notice when an agent ends. Wait for that notice, and start no Monitor, sleep, or other command to watch the agent or its file. If an agent fails or writes no file, go on: the report names it as an error, and the verdict is then not an approval.
 
 ## 3. Assemble
 

@@ -1,0 +1,7 @@
+[
+ {"id": "title-breaks-yaml", "severity": "important", "scope": "correctness", "file": "scripts/migrate-to-okf.py", "lines": [78, 80], "what": "concept_md writes the title without quotes, so a title with a colon such as \"Bug: race condition in ingest\" makes the YAML frontmatter invalid. Fixed later in 0a859c9."},
+ {"id": "wrapped-value-cut", "severity": "important", "scope": "correctness", "file": "scripts/migrate-to-okf.py", "lines": [67, 69], "what": "field() matches one line only, so a What or Why value that wraps to a second line loses the rest of its text. Fixed later in 0a859c9."},
+ {"id": "extra-bullets-dropped", "severity": "important", "scope": "correctness", "file": "scripts/migrate-to-okf.py", "lines": [99, 114], "what": "A cited block keeps only What, Evidence and Why it matters. Every other bullet or note in the block is dropped, and the old file is then deleted. Fixed later in 51a47f5."},
+ {"id": "preamble-dropped", "severity": "important", "scope": "correctness", "file": "scripts/migrate-to-okf.py", "lines": [38, 49], "what": "split_entries ignores the text before the first ### heading, so that prose of a role file is lost when the old file is deleted. Fixed later in 51a47f5."},
+ {"id": "second-run-wipes-index", "severity": "important", "scope": "correctness", "file": "scripts/migrate-to-okf.py", "lines": [122, 146], "what": "A second run finds no old files, and still writes index.md and log.md again, so it wipes the curated notes and the overview that now live only in index.md. Fixed later in 9603661."}
+]
