@@ -29,7 +29,7 @@ The `:-$0` fallback matters for a lib that a command or skill sources. Claude
 Code's Bash tool runs the user's login shell, often zsh, which has no
 `BASH_SOURCE`. When zsh sources a file, `$0` holds that file's path. Inside a
 function, zsh sets `$0` to the function name, so resolve the lib dir once at top
-level (for example `AR_PLUGIN_DIR` in `common.sh`) and use that variable in
+level and use that variable in
 functions. A script that is only executed with `bash script.sh` does not need
 the fallback.
 
@@ -65,15 +65,15 @@ from this repository.
 ## 4. Version every shipped change
 
 When a plugin's behavior changes, bump its version in
-`<plugin>/.claude-plugin/plugin.json`. That is the only place for the version: an
-entry in `.claude-plugin/marketplace.json` has no `version`. Claude Code reads
+`.claude-plugin/plugin.json`. That is the only place for the version: an
+entry in the hub's `.claude-plugin/marketplace.json` has no `version`. Claude Code reads
 `plugin.json` first, and `claude plugin validate` reports a second, different
 version as an error. Marketplaces compare versions to offer `plugin update`, so
 an un-bumped change never reaches installed users.
 
 ## 5. Update the changelog on every version bump
 
-Every plugin has a `<plugin>/CHANGELOG.md`. When a version is bumped, add a new
+Every plugin has a `CHANGELOG.md` at the repository root. When a version is bumped, add a new
 entry **at the top** (newest first) following this format:
 
 ```markdown

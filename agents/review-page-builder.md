@@ -5,8 +5,8 @@ description: |
   code-reviewer review. It checks every claim against the code at the PR
   head, then builds the page HTML with lib/build-review-page.py.
 
-  Dispatched by code-reviewer's /code-reviewer:review-pr command. Do not
-  invoke directly.
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
 tools: ["Read", "Bash", "Write", "Edit"]
 model: opus
 color: purple
@@ -107,7 +107,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 - `points` start with "What happens" and "Why it matters". "Why it matters" answers the author's question "It works today, so why change it?". Take it from the `why` of the finding in `findings.json`, and check it as you check a claim. If the finding has no `why`, write one from the code: the principle that puts the fix here, and the cost of keeping the code. When it helps, add "Size of the work" or "Risk today".
 - `fixes` start with the fix of the finding, then the other real options, at most six. When a fix has more than one action, give `steps`. Use the ids `a`, `b`, and `c`.
 - `glossary` defines each term on the page that a reader outside this code can miss, in one short sentence.
-- `done_well` holds one to three claims from the PR comment of the report. Check them as you check other claims.
+- `done_well` holds one to three claims from the "Done well" section of the report. Check them as you check other claims.
 - `notes` hold facts about the review: agent errors, policy coverage, excluded files, and hotspot lines from the report. The builder adds the notes about git and the test merge.
 
 Write every text in simple English:

@@ -7,8 +7,8 @@ description: |
   the PR into the latest base, merges the findings, and writes the verdict
   and the findings JSON that the review page reads.
 
-  Dispatched by code-reviewer's /code-reviewer:review-pr command. Do not
-  invoke directly.
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
 tools: ["Bash", "Read", "Write", "Agent"]
 model: sonnet
 color: red
@@ -163,8 +163,11 @@ Emit exactly this shape. Leave out a findings section that has no entries.
 
 ## Verdict: <REQUEST_CHANGES | NEEDS_DISCUSSION | APPROVE>
 
+### Done well
+<one to three claims, each with file:line, or "none">
+
 ### PR comment (ready to paste)
-<what is done well, in one line. Blockers with file:line. Suggestions. Concise and direct.>
+<only these sections, in this order: `## Blocker` with the Critical and Important findings, then `## Suggestion` with the Suggestions. Leave out an empty section. Each finding is one numbered item: a bold claim written as a statement, file:line, why the change is worth it, and the fix. Write no text before the first section and no other heading. With no findings, write "none".>
 
 ### Action items
 - [ ] <most critical first>

@@ -30,7 +30,7 @@ If an answer is marked `not answered`, the question has no answer. A suggestion 
 
 A comment can ask a question, for example "Why is this a Block?" or "Is this called anywhere else?".
 
-1. Answer each question. Make sure that the answer agrees with the code at the PR head with `git -C "<REPO_ROOT>" show "<headRefOid>:<path>"` or `git -C "<REPO_ROOT>" grep -n <pattern> "<headRefOid>"`. Write each answer in two or three plain sentences.
+1. Answer each question. Make sure that the answer agrees with the code at the PR head with `git -C "<REPO_ROOT>" show "<headRefOid>:<path>"` or `git -C "<REPO_ROOT>" grep -n <pattern> "<headRefOid>"`. Write each answer in plain sentences, with what the user needs to make the call.
 2. If a comment asks to change a finding, such as another fix, another ask to the author, or new wording, make the change in Step 3. A comment on the panel "Review draft" asks to change the draft. Step 5 makes that change. Do not ask in the chat first: the next page shows the new options, and the user picks again there. If a comment asks for a new finding, a dropped finding, or another severity, ask the user in the chat first. Make that change only after the user says yes.
 
 ## Step 3: Make the next page version

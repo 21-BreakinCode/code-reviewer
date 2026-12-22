@@ -38,11 +38,11 @@ Run `git check-ignore -q <POLICY_DIR>/index.md`. If it fails, the policy dir is 
 ## Step 2 — Determine the range
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/learn-state.sh" read "$POLICY_DIR"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/learn-state.sh" read "<POLICY_DIR>"
 ```
 - Non-empty → `SINCE=<last_merged_at>`.
 - Empty (first run) → `SINCE` = a bounded window (default 6 months ago).
-- Backfill: if the user passed `--since <date|sha>` or `--all`, use that. Process in
+- Backfill: if the user passed `--since <YYYY-MM-DD>` or `--all`, use that. Process in
   windows, repeating Steps 3-7 per window.
 
 Base branch: `git remote show origin | sed -n 's/.*HEAD branch: //p'` (fallback `main`).
@@ -50,8 +50,8 @@ Base branch: `git remote show origin | sed -n 's/.*HEAD branch: //p'` (fallback 
 ## Step 3 — Mine (deterministic)
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/mine-git-signals.sh" "$SINCE"
-bash "${CLAUDE_PLUGIN_ROOT}/lib/mine-pr-signals.sh" "$BASE" "$SINCE"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/mine-git-signals.sh" "<SINCE>"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/mine-pr-signals.sh" "<BASE>" "<SINCE>"
 ```
 
 ## Step 4 — Distill (precision-first)
@@ -99,7 +99,7 @@ writes. Do NOT `git commit` the policy dir.
 ## Step 7 — Advance the watermark (only after a successful write)
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/learn-state.sh" write "$POLICY_DIR" \
+bash "${CLAUDE_PLUGIN_ROOT}/lib/learn-state.sh" write "<POLICY_DIR>" \
   "<newest mergedAt processed>" "<newest merge sha>" '<counts-json>'
 ```
 If the user skipped/declined in Step 5, do NOT advance. The next run retries the
