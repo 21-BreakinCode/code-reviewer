@@ -31,7 +31,6 @@ bash ${CLAUDE_PLUGIN_ROOT}/lib/review-store.sh latest "<PR url>"
 If it fails, tell the user that this PR has no stored review, and that `/code-reviewer:review-pr <number>` starts one. Then stop. Otherwise, keep its `REVIEW_DIR` as `PRIOR_DIR`. Read these from `PRIOR_DIR`:
 
 - `OLD_HEAD`: `headRefOid` in `pr.json`.
-- `CONTEXT`: the `> Context:` line of `report.md`.
 - `REPO_ROOT`: the `(repo <path>)` part of the `Review files:` line of `report.md`. If you run in another clone of the same repo, use the current clone root.
 
 If `OLD_HEAD` is the same as the new `headRefOid`, the author pushed nothing new. Ask with `AskUserQuestion`: "Review the same head again" or "Stop". For "Stop", stop.
@@ -50,7 +49,7 @@ Keep `REVIEW_DIR`. It is the next round dir, next to `PRIOR_DIR`.
 
 ## Step 6: Run both jobs in parallel
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/find-step.md` and follow it with the saved `CONTEXT` and with `PRIOR_DIR`. Change two things:
+Read `${CLAUDE_PLUGIN_ROOT}/references/find-step.md` and follow it with `PRIOR_DIR` and an empty `CONTEXT`: the script takes the context from the last round. Change two things:
 
 1. In its step 2, launch `code-reviewer:followup-checker` in the same message as the reviewers. Launch it also when `AGENTS` is `none`. Its prompt:
 

@@ -24,7 +24,7 @@ new_round() {  # <name> [latest base] ; makes $R with every input but the raw fi
   jq -n --arg head "$HEAD_SHA" '{number: 7, title: "Rename the helper", url: "https://github.com/acme/w/pull/7", author: {login: "dev"},
     headRefName: "pr", baseRefName: "main", headRefOid: $head, additions: 3, deletions: 2, changedFiles: 1}' > "$R/pr.json"
   jq -n --arg repo "$REPO" --arg sha "$HEAD_SHA" '{context: "A rename", repo_root: $repo, local_sha: $sha, head_local: true, policy_dir: "",
-    policy_off_reason: "policy: off", agents: ["correctness-reviewer"], excluded: ["yarn.lock"], unchanged: [], prior_dir: ""}' > "$R/prep.json"
+    policy_off_reason: "policy: off", agents: ["correctness-reviewer"], excluded: ["yarn.lock"], unchanged: [], reviewed: ["app.py"], prior_dir: ""}' > "$R/prep.json"
 }
 finding() {  # <id> <severity> <line> <evidence> [ref] [file]
   jq -n --arg id "$1" --arg severity "$2" --argjson line "$3" --arg evidence "$4" --arg ref "${5:-code app.py:1-3}" --arg file "${6:-app.py}" \
@@ -92,6 +92,20 @@ assert "a merge of an unknown id is an error" '[ "$RC" -eq 1 ] && grep -q "^erro
 run build "$R" --merge slow
 assert "a pair with one id prints the usage" '[ "$RC" -eq 64 ]'
 
+run build "$R" --order slow=other
+assert "an order puts the first fix into the second one" '[ "$(field other fix)" = "After the fix of slow: Fix of other" ] && grep -q "^    fix: After the fix of slow" <<<"$OUT"'
+
+echo "Test: broken output of a reviewer"
+new_round partly-broken; { finding good critical 2 'def double(value):'; finding bad important 2 'def double(value):' | jq '.line = "2"'; } | raw; run build "$R"
+assert "the valid findings of a broken file count" '[ "$(jq -r "map(.id) | join(\",\")" "$R/findings.json")" = good ] && grep -q "^> Agents: correctness-reviewer=error" "$R/report.md" && [ "$(jq -c .failed_agents "$R/prep.json")" = "[\"correctness-reviewer\"]" ]'
+LONG_ID="$(printf 'a%.0s' $(seq 1 60))"
+new_round long-id; jq '.agents += ["simplicity-reviewer"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"
+finding "$LONG_ID" important 2 'def double(value):' | raw; finding "$LONG_ID" important 2 'def double(value):' | raw simplicity-reviewer; run build "$R"
+assert "an id with a suffix stays in the length limit" '[ "$(jq "map(.id | length) | max <= 64" "$R/findings.json")" = true ] && [ "$(jq "map(.id) | unique | length" "$R/findings.json")" = 2 ]'
+new_round no-target; echo '{"status": "skipped", "reason": "no base"}' > "$R/drift.json"; jq '.baseRefName = "gone"' "$R/pr.json" > "$R/p" && mv "$R/p" "$R/pr.json"
+finding a important 2 'def double(value):' 'code app.py:1 @base' | raw; run build "$R"
+assert "a missing target branch does not stop the report" '[ "$RC" -eq 0 ] && [ -s "$R/report.md" ] && [ "$(field a flag)" = null ]'
+
 echo "Test: conflict with the latest base"
 git_q switch -q main; printf 'def tripled(value):\n    return value * 3\n' > "$REPO/app.py"; git_q commit -q -am conflict
 CONFLICT_BASE="$(git_q rev-parse HEAD)"; git_q switch -q pr
@@ -101,15 +115,25 @@ assert "a conflict is an important finding" '[ "$(field drift-conflict severity)
 echo "Test: re-review"
 new_round prior
 { finding fixed-one important 2 'def double(value):'; finding open-one important 3 'return value * 2'; finding again important 2 'def double(value):'; } | raw; run build "$R"
-prior_round() { new_round "$1"; jq --arg prior "$T/prior" '.prior_dir = $prior | .unchanged = ["app.py"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"; finding again critical 2 'def double(value):' | raw; }
+prior_round() { new_round "$1"; jq --arg prior "$T/prior" '.prior_dir = $prior | .unchanged = ["app.py"] | .reviewed = ["other.py"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"; finding again critical 2 'def double(value):' | raw; }
 prior_round with-followup
 echo '[{"id": "fixed-one", "status": "fixed"}, {"id": "open-one", "status": "open"}, {"id": "again", "status": "open"}]' > "$R/followup.json"
 run build "$R"
 assert "an open finding comes back, a fixed one does not, and no id repeats" '[ "$(jq -r "map(.id) | join(\",\")" "$R/findings.json")" = "again,open-one" ]'
 assert "the new text of a repeated finding wins" '[ "$(field again severity)" = critical ]'
 assert "the report marks a finding from the last review" 'grep -q "Claim of open-one (from the last review)" "$R/report.md"'
-prior_round no-followup; run build "$R"
-assert "with no follow-up check, a finding in an unchanged file stays" '[ "$(field open-one carried)" = true ] && [ "$(field fixed-one carried)" = true ]'
+prior_round reported-again; echo '[{"id": "fixed-one", "status": "moot"}, {"id": "open-one", "status": "open"}]' > "$R/followup.json"
+{ finding other-name critical 3 'return value * 2'; finding moot-again suggestion 2 'def double(value):'; } | raw
+run build "$R"
+assert "the output names the findings of the last review" 'grep -q "open-one .*(from the last review)$" <<<"$OUT" && grep -q "^last review  fixed-one .*(moot)$" <<<"$OUT"'
+assert "a finding that the follow-up check left out counts as open" '[ "$(field again carried)" = true ]'
+run build "$R" --merge open-one=other-name --merge fixed-one=moot-again
+assert "a problem reported again keeps its earlier id and gets the new text" '[ "$(field open-one summary)" = "Claim of other-name" ] && [ "$(field fixed-one summary)" = "Claim of moot-again" ] && [ -z "$(field other-name id)" ]'
+prior_round same-id; echo '[]' > "$R/followup.json"; finding open-one important 1 'import app' 'code caller.py:1' caller.py | raw; run build "$R"
+assert "a new finding in another file does not take the id of an open one" '[ "$(field open-one carried)" = true ] && [ "$(field open-one-correctness-reviewer file)" = caller.py ]'
+prior_round no-followup; raw </dev/null; run build "$R"
+assert "a failed follow-up check never approves, and the report says so" 'grep -qx "VERDICT=NEEDS_DISCUSSION" <<<"$OUT" && grep -q "^> Follow-up check: error" "$R/report.md"'
+assert "with no follow-up check, a finding in a file that nobody read again stays" '[ "$(field open-one carried)" = true ] && [ "$(field fixed-one carried)" = true ]'
 
 run build
 assert "a call with no folder prints the usage" '[ "$RC" -eq 64 ] && grep -q "^usage: assemble-report.py" <<<"$OUT"'

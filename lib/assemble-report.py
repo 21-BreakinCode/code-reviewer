@@ -2,14 +2,14 @@
 """Turn the raw findings of the reviewers into findings.json and report.md.
 
 usage: assemble-report.py check <review-dir> <raw file>   a reviewer checks its own file
-       assemble-report.py build <review-dir> [--merge <kept id>=<other id>]... [--disagree <id>=<id>]...
+       assemble-report.py build <review-dir> [--merge <kept id>=<other id>]... [--order <first id>=<second id>]... [--disagree <id>=<id>]...
                                                           set the verdict, write the report
 
 A reviewer writes <review-dir>/raw/<agent>.json:
   {"findings": [{id, severity, tag, file, line, summary, evidence, refs, why, fix}], "done_well": ["..."]}
 The policy reviewer adds "scrutiny" and "coverage".
 
---merge puts two findings with one root cause into the kept one. --disagree marks two fixes that exclude each other.
+--merge puts two findings with one root cause into the kept one. --order says which fix comes first. --disagree marks two fixes that exclude each other.
 
 The script looks up each quoted line in git. A quote at another line gets the right line number.
 A quote that git does not have marks the finding "unverified location". The script never drops a finding.
@@ -31,30 +31,32 @@ PageError, SEVERITIES = review_page.PageError, review_page.SEVERITIES
 
 TEXT_FIELDS = ('id', 'tag', 'file', 'summary', 'evidence', 'why', 'fix')
 UNVERIFIED = 'unverified location'
+FOLLOWUP_FAILED = 'Follow-up check: error, no result. An earlier finding can be fixed or still open.'
 STILL_OPEN = ('open', 'partly')
 SECTION_TITLES = {'critical': 'Critical', 'important': 'Important', 'suggestion': 'Suggestions'}
 COMMENT_SECTIONS = (('## Blocker', ('critical', 'important')), ('## Suggestion', ('suggestion',)))
 
 
+def finding_errors(where, finding):
+    if not isinstance(finding, dict):
+        return [f'{where}: write an object']
+    errors = [error for key in TEXT_FIELDS for error in review_page.text_errors(f'{where}.{key}', finding.get(key))]
+    if not re.fullmatch(review_page.ID_PATTERN, str(finding.get('id'))) or len(str(finding.get('id'))) > review_page.MAX_ID_LENGTH:
+        errors.append(f'{where}.id: use kebab-case, at most {review_page.MAX_ID_LENGTH} characters')
+    if finding.get('severity') not in SEVERITIES:
+        errors.append(f'{where}.severity: use one of {", ".join(SEVERITIES)}')
+    if not isinstance(finding.get('line'), int):
+        errors.append(f'{where}.line: write a number')
+    refs = finding.get('refs')
+    if not isinstance(refs, list) or not refs or not all(isinstance(ref, str) for ref in refs):
+        errors.append(f'{where}.refs: write at least one evidence ref')
+    return errors
+
+
 def raw_errors(raw):
     if not isinstance(raw, dict) or not isinstance(raw.get('findings'), list):
         return ['write one object with a "findings" list. With no findings, the list is empty']
-    errors = []
-    for i, finding in enumerate(raw['findings']):
-        where = f'findings[{i}]'
-        if not isinstance(finding, dict):
-            errors.append(f'{where}: write an object')
-            continue
-        errors += [error for key in TEXT_FIELDS for error in review_page.text_errors(f'{where}.{key}', finding.get(key))]
-        if not re.fullmatch(review_page.ID_PATTERN, str(finding.get('id'))) or len(str(finding.get('id'))) > review_page.MAX_ID_LENGTH:
-            errors.append(f'{where}.id: use kebab-case, at most {review_page.MAX_ID_LENGTH} characters')
-        if finding.get('severity') not in SEVERITIES:
-            errors.append(f'{where}.severity: use one of {", ".join(SEVERITIES)}')
-        if not isinstance(finding.get('line'), int):
-            errors.append(f'{where}.line: write a number')
-        refs = finding.get('refs')
-        if not isinstance(refs, list) or not refs or not all(isinstance(ref, str) for ref in refs):
-            errors.append(f'{where}.refs: write at least one evidence ref')
+    errors = [error for i, finding in enumerate(raw['findings']) for error in finding_errors(f'findings[{i}]', finding)]
     ids = [finding.get('id') for finding in raw['findings'] if isinstance(finding, dict)]
     errors += [f'findings: id {fid} is used more than once' for fid in sorted({str(i) for i in ids if ids.count(i) > 1})]
     if not isinstance(raw.get('done_well', []), list):
@@ -67,7 +69,10 @@ def load_review(review_dir, prep):
     drift = review_page.read_drift(review_dir / 'drift.json')
     repo = Path(prep['repo_root'])
     diff_text = (review_dir / 'pr.diff').read_text(encoding='utf-8', errors='replace')
-    merge_base = review_page.find_merge_base(repo, pr, drift) if prep['head_local'] else ''
+    try:
+        merge_base = review_page.find_merge_base(repo, pr, drift) if prep['head_local'] else ''
+    except PageError:  # the target branch is not in the clone, so only the @base refs cannot be read
+        merge_base = ''
     return review_page.Review(
         repo=repo, pr=pr, drift=drift, diff_hunks=review_page.split_diff(diff_text), merge_base=merge_base)
 
@@ -135,29 +140,52 @@ def drift_finding(review):
     }]
 
 
-def carried_findings(review_dir, prep, new_ids):
-    """Findings of the last round that still hold and that this round did not report again.
-    The follow-up check decides. Without it, only a finding in a file with no change still holds."""
-    if not prep['prior_dir']:
-        return []
-    prior = review_page.read_json(Path(prep['prior_dir']) / 'findings.json')
+def prior_findings(prep):
+    prior = review_page.read_json(Path(prep['prior_dir']) / 'findings.json') if prep['prior_dir'] else []
+    return {finding['id']: finding for finding in prior if 'drift:conflict' not in finding['sources']}
+
+
+def read_followup(review_dir):
+    """Map each finding of the last round to its status, or None when the follow-up check left no result."""
     followup_file = review_dir / 'followup.json'
-    status = {item['id']: item['status'] for item in review_page.read_json(followup_file)} if followup_file.is_file() else None
+    if not followup_file.is_file():
+        return None
+    try:
+        return {item['id']: item['status'] for item in review_page.read_json(followup_file)}
+    except (PageError, KeyError, TypeError):
+        return None
 
+
+def carried_findings(prior, status, prep, new_ids):
+    """Findings of the last round that still hold and that this round did not report again.
+    The follow-up check decides. Without it, a finding holds when no reviewer read its file again."""
     def still_holds(finding):
-        if 'drift:conflict' in finding['sources'] or finding['id'] in new_ids:
-            return False
-        return status.get(finding['id']) in STILL_OPEN if status is not None else finding['file'] in prep['unchanged']
+        if status is None:
+            return finding['file'] not in prep['reviewed']
+        return status.get(finding['id'], 'open') in STILL_OPEN
 
-    return [{**finding, 'carried': True} for finding in prior if still_holds(finding)]
+    return [{**finding, 'carried': True} for fid, finding in prior.items() if fid not in new_ids and still_holds(finding)]
 
 
-def merged(findings, pairs):
+def unique_id(wanted, agent, taken):
+    if wanted not in taken:
+        return wanted
+    suffixes = [f'-{agent}', *(f'-{agent}-{number}' for number in range(2, len(taken) + 3))]
+    candidates = (wanted[:review_page.MAX_ID_LENGTH - len(suffix)].rstrip('-') + suffix for suffix in suffixes)
+    return next(candidate for candidate in candidates if candidate not in taken)
+
+
+def merged(findings, pairs, prior):
+    """Join each pair. A kept id of the last round takes the new text, so the page still shows the earlier call for it."""
     by_id = {finding['id']: finding for finding in findings}
     for kept_id, other_id in pairs:
-        if kept_id == other_id or not {kept_id, other_id} <= set(by_id):
+        if kept_id == other_id or other_id not in by_id or kept_id not in {*by_id, *prior}:
             raise PageError(f'--merge {kept_id}={other_id}: name two different ids that are not merged yet')
-        kept, other = by_id[kept_id], by_id.pop(other_id)
+        other = by_id.pop(other_id)
+        kept = by_id.get(kept_id)
+        if kept is None or kept.get('carried'):
+            by_id[kept_id] = {**other, 'id': kept_id}
+            continue
         by_id[kept_id] = {
             **kept, 'severity': min(kept['severity'], other['severity'], key=SEVERITIES.index),
             **{key: list(dict.fromkeys(kept[key] + other[key])) for key in ('sources', 'refs')},
@@ -166,33 +194,50 @@ def merged(findings, pairs):
     return list(by_id.values())
 
 
-def with_disagreements(findings, pairs):
+def check_pairs(option, findings, pairs):
     ids = {finding['id'] for finding in findings}
     for pair in pairs:
         if pair[0] == pair[1] or not set(pair) <= ids:
-            raise PageError(f'--disagree {"=".join(pair)}: name two different ids that are not merged')
+            raise PageError(f'{option} {"=".join(pair)}: name two different ids that are not merged')
+
+
+def with_fix_order(findings, pairs):
+    check_pairs('--order', findings, pairs)
+    first_of = {second: first for first, second in pairs}
+    return [{**finding, 'fix': f'After the fix of {first_of[finding["id"]]}: {finding["fix"]}'} if finding['id'] in first_of else finding
+            for finding in findings]
+
+
+def with_disagreements(findings, pairs):
+    check_pairs('--disagree', findings, pairs)
     marked = {fid for pair in pairs for fid in pair}
     return [{**finding, 'summary': f'{finding["summary"].rstrip(".")} (reviewers disagree)'} if finding['id'] in marked else finding
             for finding in findings]
 
 
-def verdict_of(findings, agent_error):
+def verdict_of(findings, incomplete):
     severities = {finding['severity'] for finding in findings}
     if 'critical' in severities:
         return 'REQUEST_CHANGES'
-    return 'NEEDS_DISCUSSION' if agent_error or 'important' in severities else 'APPROVE'
+    return 'NEEDS_DISCUSSION' if incomplete or 'important' in severities else 'APPROVE'
 
 
 def read_raw_files(review_dir, agents):
-    """Map each agent to its raw output. An agent with no valid file maps to its error text."""
+    """Map each agent to its raw output. "error" names what is wrong. The valid findings of a broken file still count."""
     results = {}
     for agent in agents:
         try:
             raw = review_page.read_json(review_dir / 'raw' / f'{agent}.json')
             errors = raw_errors(raw)
-            results[agent] = '; '.join(errors) if errors else raw
+            listed = raw.get('findings') if isinstance(raw, dict) else None
+            done_well = raw.get('done_well') if isinstance(raw, dict) else None
+            results[agent] = {
+                **(raw if isinstance(raw, dict) else {}), 'error': '; '.join(errors),
+                'findings': [finding for finding in listed if not finding_errors('', finding)] if isinstance(listed, list) else [],
+                'done_well': [text for text in done_well if isinstance(text, str)] if isinstance(done_well, list) else [],
+            }
         except PageError as error:
-            results[agent] = str(error)
+            results[agent] = {'error': str(error), 'findings': [], 'done_well': []}
     return results
 
 
@@ -223,11 +268,11 @@ def comment_lines(findings):
     return lines[:-1] or ['none']
 
 
-def report_text(review, review_dir, prep, results, findings, verdict):
+def report_text(review, review_dir, prep, results, findings, verdict, followup_failed):
     pr, drift = review.pr, review.drift
-    counts = ' '.join(f'{agent}={"error" if isinstance(raw, str) else len(raw["findings"])}' for agent, raw in results.items())
+    counts = ' '.join(f'{agent}={"error" if raw["error"] else len(raw["findings"])}' for agent, raw in results.items())
     policy = results.get('policy-reviewer')
-    policy_line = f'Policy: on ({prep["policy_dir"]}): {policy.get("coverage", "no coverage line")}' if isinstance(policy, dict) \
+    policy_line = f'Policy: on ({prep["policy_dir"]}): {policy.get("coverage", "no coverage line")}' if policy and not policy['error'] \
         else prep['policy_off_reason'] or 'Policy: on, not run'
     if drift['status'] != 'checked':
         drift_text = f'off: {drift["reason"]}'
@@ -246,55 +291,69 @@ def report_text(review, review_dir, prep, results, findings, verdict):
         *([f'> Same as in the last review, not read again: {", ".join(prep["unchanged"])}'] if prep['unchanged'] else []),
         f'> Review files: {review_dir} (repo {prep["repo_root"]})',
     ]
-    lines += [f'> Error of {agent}: {raw}' for agent, raw in results.items() if isinstance(raw, str)]
+    lines += [f'> Error of {agent}: {raw["error"]}' for agent, raw in results.items() if raw['error']]
+    lines += [f'> {FOLLOWUP_FAILED}'] if followup_failed else []
     lines += ['', '## Findings']
     for severity in SEVERITIES:
         blocks = [finding_block(finding) for finding in findings if finding['severity'] == severity]
         if blocks:
             lines += ['', f'### {SECTION_TITLES[severity]}', *[line for block in blocks for line in block]]
-    scrutiny = policy.get('scrutiny', []) if isinstance(policy, dict) else []
+    scrutiny = policy.get('scrutiny', []) if policy and not policy['error'] else []
     if scrutiny:
         lines += ['', '### Scrutiny', *[f'- {line}' for line in scrutiny]]
     if prep['excluded']:
         lines += ['', '### Excluded files', *[f'- excluded: {path} (generated, binary, or lock file)' for path in prep['excluded']]]
-    done_well = [text for raw in results.values() if isinstance(raw, dict) for text in raw.get('done_well', [])]
+    done_well = [text for raw in results.values() for text in raw['done_well']]
     lines += ['', f'## Verdict: {verdict}', '', '### Done well', *([f'- {text}' for text in done_well] or ['none'])]
     return '\n'.join([*lines, '', '### PR comment (ready to paste)', *comment_lines(findings)]) + '\n'
 
 
-def build(review_dir, merge_pairs, disagree_pairs):
+def build(review_dir, pairs):
     prep = review_page.read_json(review_dir / 'prep.json')
     review = load_review(review_dir, prep)
     results = read_raw_files(review_dir, prep['agents'])
+    prior, status = prior_findings(prep), read_followup(review_dir)
+    followup_failed = bool(prior) and status is None
     findings, ids = [], set()
     for agent, raw in results.items():
-        for finding in raw['findings'] if isinstance(raw, dict) else []:
+        for finding in raw['findings']:
             finding, _ = located(review, prep, finding)
-            fid = finding['id'] if finding['id'] not in ids else f'{finding["id"]}-{agent}'
+            other_files = {fid for fid, earlier in prior.items() if earlier['file'] != finding['file']}
+            fid = unique_id(finding['id'], agent, ids | other_files)
             ids.add(fid)
             findings.append({**{key: value for key, value in finding.items() if key != 'tag'},
                              'id': fid, 'sources': [finding['tag'] if ':' in finding['tag'] else f'{agent}:{finding["tag"]}']})
     findings += drift_finding(review)
-    findings += [located(review, prep, finding)[0] for finding in carried_findings(review_dir, prep, ids)]
-    findings = with_disagreements(merged(findings, merge_pairs), disagree_pairs)
+    findings += [located(review, prep, finding)[0] for finding in carried_findings(prior, status, prep, ids)]
+    findings = merged(findings, pairs['--merge'], prior)
+    findings = with_disagreements(with_fix_order(findings, pairs['--order']), pairs['--disagree'])
     findings.sort(key=lambda finding: SEVERITIES.index(finding['severity']))
-    failed = [agent for agent, raw in results.items() if isinstance(raw, str)]
-    verdict = verdict_of(findings, bool(failed))
+    failed = [agent for agent, raw in results.items() if raw['error']]
+    verdict = verdict_of(findings, bool(failed) or followup_failed)
     (review_dir / 'findings.json').write_text(json.dumps(findings, indent=1, ensure_ascii=False), encoding='utf-8')
+    # The next round reads this. After a failed agent, it reviews every file again.
+    (review_dir / 'prep.json').write_text(json.dumps({**prep, 'failed_agents': failed}, indent=1), encoding='utf-8')
     # report.md marks a finished round for review-store.sh, so it is the last file.
-    (review_dir / 'report.md').write_text(report_text(review, review_dir, prep, results, findings, verdict), encoding='utf-8')
+    (review_dir / 'report.md').write_text(report_text(review, review_dir, prep, results, findings, verdict, followup_failed), encoding='utf-8')
     print(f'VERDICT={verdict}')
     for finding in findings:
         print(f'{finding["severity"]}  {finding["id"]}  {finding["file"]}:{finding["line"]}  {finding["summary"]}'
-              + (f'  ({finding["flag"]})' if finding.get('flag') else ''))
+              + (f'  ({finding["flag"]})' if finding.get('flag') else '') + ('  (from the last review)' if finding.get('carried') else ''))
+        print(f'    fix: {" ".join(finding["fix"].split())}')
+    shown_ids = {finding['id'] for finding in findings}
+    for fid, finding in prior.items():
+        if fid not in shown_ids:
+            print(f'last review  {fid}  {finding["file"]}:{finding["line"]}  {finding["summary"]}  ({(status or {}).get(fid, "not checked")})')
+    if followup_failed:
+        print(FOLLOWUP_FAILED)
     for agent in failed:
-        print(f'error of {agent}: {results[agent]}')
+        print(f'error of {agent}: {results[agent]["error"]}')
     print(f'REPORT_FILE={review_dir / "report.md"}')
 
 
 def id_pairs(options):
     """Read the options after the folder. Return the pairs of each option, or None for a wrong call."""
-    pairs = {'--merge': [], '--disagree': []}
+    pairs = {'--merge': [], '--order': [], '--disagree': []}
     if len(options) % 2:
         return None
     for option, value in zip(options[::2], options[1::2]):
@@ -311,7 +370,7 @@ def main(argv):
         if len(argv) == 4 and argv[1] == 'check':
             check(Path(argv[2]).resolve(), Path(argv[3]))
         elif pairs:
-            build(Path(argv[2]).resolve(), pairs['--merge'], pairs['--disagree'])
+            build(Path(argv[2]).resolve(), pairs)
         else:
             print(__doc__.split('\n\n')[1], file=sys.stderr)
             return 64

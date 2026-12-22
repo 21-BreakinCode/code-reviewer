@@ -80,6 +80,9 @@ echo '[]' > "$P7/round-10/findings.json"; echo '{broken' > "$P7/round-10/page.js
 OUT="$(bash "$CLEAN" --delete MERGED 2>&1)"
 assert "a PR whose calls cannot be saved stays" '[ -d "$P7/round-1" ] && grep -q "cannot save the calls of acme/widget#7" <<<"$OUT" && ! rows | grep -q "acme/widget#7 .*deleted"'
 echo '{}' > "$P7/round-10/page.json"
+FULL_DISK="$(mktemp -d)"; printf '#!/bin/sh\n[ "$1" = . ] && exit 2\nexec /usr/bin/grep "$@"\n' > "$FULL_DISK/grep"; chmod +x "$FULL_DISK/grep"
+OUT="$(PATH="$FULL_DISK:$PATH" bash "$CLEAN" --delete MERGED 2>&1)"; rm -r "$FULL_DISK"
+assert "a PR stays when the write of its calls fails" '[ -d "$P7/round-1" ] && grep -q "cannot save the calls of acme/widget#7" <<<"$OUT"'
 
 OUT="$(bash "$CLEAN" --delete MERGED)"
 assert "clean keeps the final calls of the user" '[ "$(jq -r "[.repo, .pr, .id, .call, .severity] | join(\" \")" "$CALLS")" = "acme/widget 7 a Block critical

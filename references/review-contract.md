@@ -15,7 +15,7 @@ The dispatch prompt gives you these values:
 - `REPO_ROOT`: the local clone root.
 - `HEAD_SHA`: the PR head commit.
 - `CONTEXT`: what the PR is about. Use it to set your depth.
-- `POLICY_DIR`: the policy dir. Only policy-reviewer gets it.
+- `POLICY_DIR`: the policy dir. Only `policy-reviewer` uses it.
 - `MERGED_TREE`: the tree of a test merge of the PR head into the latest base. It is empty when the base drift check did not run.
 
 These values are text in your prompt, not shell variables. Write the literal values into each command.

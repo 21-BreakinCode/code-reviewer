@@ -44,7 +44,8 @@ save_calls() {  # <pr dir> <owner/repo> <number> ; writes all rounds at once, so
          severity: $finding.severity, sources: $finding.sources, summary: $finding.summary}
     ' "$round_dir/page.json")"$'\n' || return 1
   done
-  { grep . <<<"$calls" || true; } >> "$CALLS_FILE"
+  [[ -n "${calls//$'\n'/}" ]] || return 0
+  grep . <<<"$calls" >> "$CALLS_FILE"  # a failed write, such as a full disk, is the result of this function
 }
 
 pr_state() {  # <pr dir> <owner/repo> <number>

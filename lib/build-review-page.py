@@ -477,6 +477,8 @@ def tree_for(review, at):
     if at == 'head':
         return review.pr['head']
     if at == 'base':
+        if not review.merge_base:
+            raise PageError('there is no merge base in the local clone')
         return review.merge_base
     if review.drift['status'] != 'checked':
         raise PageError(f'there is no test merge: {review.drift["reason"]}')

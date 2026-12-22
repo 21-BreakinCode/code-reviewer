@@ -33,7 +33,7 @@ check_reviewer security-reviewer sonnet
 check_reviewer ops-reviewer sonnet
 check_reviewer simplicity-reviewer sonnet
 check_reviewer policy-reviewer opus
-assert "find step covers the two cases between reviewers" 'grep -qF -- "--merge <kept id>=<other id>" "$ROOT/references/find-step.md" && grep -qF -- "--disagree <id>=<id>" "$ROOT/references/find-step.md"'
+assert "find step covers the cases between reviewers" 'grep -qF -- "--merge <kept id>=<other id>" "$ROOT/references/find-step.md" && grep -qF -- "--order <first id>=<second id>" "$ROOT/references/find-step.md" && grep -qF -- "--disagree <id>=<id>" "$ROOT/references/find-step.md"'
 assert "contract lets a reviewer write only OUT_FILE" 'grep -qF "\`OUT_FILE\` is the only file that you write" "$CONTRACT"'
 assert "contract makes the reviewer check its quotes with the script" 'grep -qF "lib/assemble-report.py\" check" "$CONTRACT"'
 assert "contract forbids running the code of the PR" 'grep -qF "Never run the code of the PR or of the repo" "$CONTRACT"'
