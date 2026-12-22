@@ -31,7 +31,7 @@ __BETS_TITLE__: 'What it bets on'
 __BETS_INTRO__: 'Each part exists because a single model pass does not do this well. If models get better at it, the part can go.'
 __BETS__:
   - __TITLE__: 'One pass, five checklists'
-    __BODY__: 'A checklist for each scope keeps one reviewer from stopping at the first bug. In our eval it found every bug that five separate reviewers found.'
+    __BODY__: 'A checklist for each scope keeps one reviewer from stopping at the first bug. In our eval on six PRs, it found the same 34 of 35 known bugs as five separate reviewers.'
   - __TITLE__: 'Evidence beats confidence'
     __BODY__: 'A finding that shows the code is easy to accept or reject. A finding that only sounds sure is not.'
   - __TITLE__: 'Every repository has its own traps'
