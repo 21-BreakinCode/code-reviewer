@@ -2,11 +2,14 @@
 """Turn the raw findings of the reviewers into findings.json and report.md.
 
 usage: assemble-report.py check <review-dir> <raw file>   a reviewer checks its own file
-       assemble-report.py build <review-dir>              merge, set the verdict, write the report
+       assemble-report.py build <review-dir> [--merge <kept id>=<other id>]... [--disagree <id>=<id>]...
+                                                          set the verdict, write the report
 
 A reviewer writes <review-dir>/raw/<agent>.json:
   {"findings": [{id, severity, tag, file, line, summary, evidence, refs, why, fix}], "done_well": ["..."]}
 The policy reviewer adds "scrutiny" and "coverage".
+
+--merge puts two findings with one root cause into the kept one. --disagree marks two fixes that exclude each other.
 
 The script looks up each quoted line in git. A quote at another line gets the right line number.
 A quote that git does not have marks the finding "unverified location". The script never drops a finding.
@@ -149,6 +152,30 @@ def carried_findings(review_dir, prep, new_ids):
     return [{**finding, 'carried': True} for finding in prior if still_holds(finding)]
 
 
+def merged(findings, pairs):
+    by_id = {finding['id']: finding for finding in findings}
+    for kept_id, other_id in pairs:
+        if kept_id == other_id or not {kept_id, other_id} <= set(by_id):
+            raise PageError(f'--merge {kept_id}={other_id}: name two different ids that are not merged yet')
+        kept, other = by_id[kept_id], by_id.pop(other_id)
+        by_id[kept_id] = {
+            **kept, 'severity': min(kept['severity'], other['severity'], key=SEVERITIES.index),
+            **{key: list(dict.fromkeys(kept[key] + other[key])) for key in ('sources', 'refs')},
+            'why': f'{kept["why"]} {other["why"]}',
+        }
+    return list(by_id.values())
+
+
+def with_disagreements(findings, pairs):
+    ids = {finding['id'] for finding in findings}
+    for pair in pairs:
+        if pair[0] == pair[1] or not set(pair) <= ids:
+            raise PageError(f'--disagree {"=".join(pair)}: name two different ids that are not merged')
+    marked = {fid for pair in pairs for fid in pair}
+    return [{**finding, 'summary': f'{finding["summary"].rstrip(".")} (reviewers disagree)'} if finding['id'] in marked else finding
+            for finding in findings]
+
+
 def verdict_of(findings, agent_error):
     severities = {finding['severity'] for finding in findings}
     if 'critical' in severities:
@@ -235,7 +262,7 @@ def report_text(review, review_dir, prep, results, findings, verdict):
     return '\n'.join([*lines, '', '### PR comment (ready to paste)', *comment_lines(findings)]) + '\n'
 
 
-def build(review_dir):
+def build(review_dir, merge_pairs, disagree_pairs):
     prep = review_page.read_json(review_dir / 'prep.json')
     review = load_review(review_dir, prep)
     results = read_raw_files(review_dir, prep['agents'])
@@ -249,6 +276,7 @@ def build(review_dir):
                              'id': fid, 'sources': [finding['tag'] if ':' in finding['tag'] else f'{agent}:{finding["tag"]}']})
     findings += drift_finding(review)
     findings += [located(review, prep, finding)[0] for finding in carried_findings(review_dir, prep, ids)]
+    findings = with_disagreements(merged(findings, merge_pairs), disagree_pairs)
     findings.sort(key=lambda finding: SEVERITIES.index(finding['severity']))
     failed = [agent for agent, raw in results.items() if isinstance(raw, str)]
     verdict = verdict_of(findings, bool(failed))
@@ -257,19 +285,33 @@ def build(review_dir):
     (review_dir / 'report.md').write_text(report_text(review, review_dir, prep, results, findings, verdict), encoding='utf-8')
     print(f'VERDICT={verdict}')
     for finding in findings:
-        print(f'{finding["severity"]}  {finding["file"]}:{finding["line"]}  {finding["summary"]}'
+        print(f'{finding["severity"]}  {finding["id"]}  {finding["file"]}:{finding["line"]}  {finding["summary"]}'
               + (f'  ({finding["flag"]})' if finding.get('flag') else ''))
     for agent in failed:
         print(f'error of {agent}: {results[agent]}')
     print(f'REPORT_FILE={review_dir / "report.md"}')
 
 
+def id_pairs(options):
+    """Read the options after the folder. Return the pairs of each option, or None for a wrong call."""
+    pairs = {'--merge': [], '--disagree': []}
+    if len(options) % 2:
+        return None
+    for option, value in zip(options[::2], options[1::2]):
+        ids = value.split('=')
+        if option not in pairs or len(ids) != 2 or not all(ids):
+            return None
+        pairs[option].append(ids)
+    return pairs
+
+
 def main(argv):
     try:
+        pairs = id_pairs(argv[3:]) if len(argv) >= 3 and argv[1] == 'build' else None
         if len(argv) == 4 and argv[1] == 'check':
             check(Path(argv[2]).resolve(), Path(argv[3]))
-        elif len(argv) == 3 and argv[1] == 'build':
-            build(Path(argv[2]).resolve())
+        elif pairs:
+            build(Path(argv[2]).resolve(), pairs['--merge'], pairs['--disagree'])
         else:
             print(__doc__.split('\n\n')[1], file=sys.stderr)
             return 64

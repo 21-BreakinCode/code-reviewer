@@ -1,6 +1,6 @@
 {
   "name": "code-reviewer",
-  "description": "PR review in one pass over five scopes (correctness, security, ops, tests, simplicity), plus an optional repo-specific policy reviewer that reads a local .review-policy/ dir, then a step-by-step local review page that posts your chosen GitHub review.",
+  "description": "Multi-agent PR review: five common reviewers (correctness, tests, security, ops, simplicity) plus an optional repo-specific policy reviewer that reads a local .review-policy/ dir, then a step-by-step local review page that posts your chosen GitHub review.",
   "version": "3.13.0",
   "author": {
     "name": "William Hung"

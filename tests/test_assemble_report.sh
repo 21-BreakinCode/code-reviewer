@@ -24,14 +24,14 @@ new_round() {  # <name> [latest base] ; makes $R with every input but the raw fi
   jq -n --arg head "$HEAD_SHA" '{number: 7, title: "Rename the helper", url: "https://github.com/acme/w/pull/7", author: {login: "dev"},
     headRefName: "pr", baseRefName: "main", headRefOid: $head, additions: 3, deletions: 2, changedFiles: 1}' > "$R/pr.json"
   jq -n --arg repo "$REPO" --arg sha "$HEAD_SHA" '{context: "A rename", repo_root: $repo, local_sha: $sha, head_local: true, policy_dir: "",
-    policy_off_reason: "policy: off", agents: ["pr-reviewer"], excluded: ["yarn.lock"], unchanged: [], prior_dir: ""}' > "$R/prep.json"
+    policy_off_reason: "policy: off", agents: ["correctness-reviewer"], excluded: ["yarn.lock"], unchanged: [], prior_dir: ""}' > "$R/prep.json"
 }
 finding() {  # <id> <severity> <line> <evidence> [ref] [file]
   jq -n --arg id "$1" --arg severity "$2" --argjson line "$3" --arg evidence "$4" --arg ref "${5:-code app.py:1-3}" --arg file "${6:-app.py}" \
     '{id: $id, severity: $severity, tag: "correctness:bug", file: $file, line: $line, summary: "Claim of \($id)", evidence: $evidence,
       refs: [$ref], why: "Reason of \($id)", fix: "Fix of \($id)"}'
 }
-raw() { jq -s '{findings: ., done_well: ["Clear name, app.py:2"]}' > "$R/raw/${1:-pr-reviewer}.json"; }
+raw() { jq -s '{findings: ., done_well: ["Clear name, app.py:2"]}' > "$R/raw/${1:-correctness-reviewer}.json"; }
 run() { set +e; OUT="$(python3 "$ASSEMBLE" "$@" 2>&1)"; RC=$?; set -e; }
 field() { jq -r ".[] | select(.id == \"$1\") | .$2" "$R/findings.json"; }
 
@@ -42,16 +42,16 @@ new_round evidence
   finding other-file important 1 'import app' 'code caller.py:1' caller.py
   finding base-code suggestion 1 'def old_helper(value):' 'code app.py:1 @base' caller.py
 } | raw
-run check "$R" "$R/raw/pr-reviewer.json"
+run check "$R" "$R/raw/correctness-reviewer.json"
 assert "quotes from the head, the diff, another file, and a ref pass" '[ "$RC" -eq 0 ] && [ "$OUT" = "ok: 4 findings" ]'
 { finding invented critical 2 'return value ** 2'; } | raw
-run check "$R" "$R/raw/pr-reviewer.json"
+run check "$R" "$R/raw/correctness-reviewer.json"
 assert "a quote that is not in the code fails the check" '[ "$RC" -eq 1 ] && grep -q "^error: invented: evidence is not in app.py" <<<"$OUT"'
 { finding bad-ref critical 3 'return value * 2' 'code app.py:90'; } | raw
-run check "$R" "$R/raw/pr-reviewer.json"
+run check "$R" "$R/raw/correctness-reviewer.json"
 assert "a ref to a missing line fails the check" '[ "$RC" -eq 1 ] && grep -q "line 90 does not exist" <<<"$OUT"'
 { finding no-why critical 3 'return value * 2' | jq 'del(.why) | .severity = "high"'; } | raw
-run check "$R" "$R/raw/pr-reviewer.json"
+run check "$R" "$R/raw/correctness-reviewer.json"
 assert "a finding with no why and an unknown severity fails the check" '[ "$RC" -eq 1 ] && grep -q "findings\[0\].why" <<<"$OUT" && grep -q "findings\[0\].severity" <<<"$OUT"'
 
 echo "Test: build"
@@ -76,7 +76,21 @@ assert "important needs discussion" '[ "$(finding a important 2 "def double(valu
 assert "a suggestion alone approves" '[ "$(finding a suggestion 2 "def double(value):" | verdict_for suggestion)" = APPROVE ]'
 assert "no finding approves" '[ "$(verdict_for none </dev/null)" = APPROVE ]'
 new_round agent-failed; run build "$R"
-assert "a missing result never approves, and the report names the agent" 'grep -qx "VERDICT=NEEDS_DISCUSSION" <<<"$OUT" && grep -q "^> Agents: pr-reviewer=error" "$R/report.md" && [ "$(cat "$R/findings.json")" = "[]" ]'
+assert "a missing result never approves, and the report names the agent" 'grep -qx "VERDICT=NEEDS_DISCUSSION" <<<"$OUT" && grep -q "^> Agents: correctness-reviewer=error" "$R/report.md" && [ "$(cat "$R/findings.json")" = "[]" ]'
+
+echo "Test: two reviewers on one problem"
+new_round merge; jq '.agents += ["ops-reviewer"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"
+{ finding slow important 2 'def double(value):'; finding other suggestion 3 'return value * 2'; } | raw
+finding slow-too critical 2 'def double(value):' 'code caller.py:1' | jq '.tag = "ops:config"' | raw ops-reviewer
+run build "$R"
+assert "each printed line has the id of its finding" 'grep -q "^critical  slow-too  app.py:2  Claim of slow-too" <<<"$OUT"'
+run build "$R" --merge slow=slow-too --disagree slow=other
+assert "a merge keeps the sources, refs, reasons, and higher severity of both" '[ "$(jq -c "map(select(.id == \"slow\"))[0] | [.severity, .sources, .refs, .why]" "$R/findings.json")" = "[\"critical\",[\"correctness:bug\",\"ops:config\"],[\"code app.py:1-3\",\"code caller.py:1\"],\"Reason of slow Reason of slow-too\"]" ] && [ "$(jq length "$R/findings.json")" = 2 ]'
+assert "a disagreement marks both findings" '[ "$(field slow summary)" = "Claim of slow (reviewers disagree)" ] && [ "$(field other summary)" = "Claim of other (reviewers disagree)" ]'
+run build "$R" --merge slow=typo
+assert "a merge of an unknown id is an error" '[ "$RC" -eq 1 ] && grep -q "^error: --merge slow=typo" <<<"$OUT"'
+run build "$R" --merge slow
+assert "a pair with one id prints the usage" '[ "$RC" -eq 64 ]'
 
 echo "Test: conflict with the latest base"
 git_q switch -q main; printf 'def tripled(value):\n    return value * 3\n' > "$REPO/app.py"; git_q commit -q -am conflict

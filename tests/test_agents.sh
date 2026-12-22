@@ -27,12 +27,13 @@ check_reviewer() {  # <name> <model>
 }
 
 echo "Test: reviewer agents"
-check_reviewer pr-reviewer opus
+check_reviewer correctness-reviewer opus
+check_reviewer test-reviewer sonnet
+check_reviewer security-reviewer sonnet
+check_reviewer ops-reviewer sonnet
+check_reviewer simplicity-reviewer sonnet
 check_reviewer policy-reviewer opus
-R1="$A/pr-reviewer.md"
-for scope in correctness security ops tests simplicity; do
-  assert "pr-reviewer covers $scope" 'grep -qE "^## Scope [1-5]: $scope$" "$R1"'
-done
+assert "find step covers the two cases between reviewers" 'grep -qF -- "--merge <kept id>=<other id>" "$ROOT/references/find-step.md" && grep -qF -- "--disagree <id>=<id>" "$ROOT/references/find-step.md"'
 assert "contract lets a reviewer write only OUT_FILE" 'grep -qF "\`OUT_FILE\` is the only file that you write" "$CONTRACT"'
 assert "contract makes the reviewer check its quotes with the script" 'grep -qF "lib/assemble-report.py\" check" "$CONTRACT"'
 assert "contract forbids running the code of the PR" 'grep -qF "Never run the code of the PR or of the repo" "$CONTRACT"'
@@ -47,12 +48,12 @@ for command in review-pr re-review; do
   assert "$command runs the find step" 'grep -qF "references/find-step.md" "$ROOT/commands/$command.md"'
 done
 assert "review-pr does not ask what the PR is about" 'grep -qF "Do not ask the user what the PR is about" "$ROOT/commands/review-pr.md"'
-assert "no file names a removed agent" '! grep -rnE "pr-review-orchestrator|(correctness|test|security|ops|simplicity)-reviewer" "$ROOT/agents" "$ROOT/commands" "$ROOT/references" "$ROOT/lib" --include=*.md --include=*.py --include=*.sh | grep -q .'
+assert "no file names a removed agent" '! grep -rnE "pr-review-orchestrator|[^a-z]pr-reviewer" "$ROOT/agents" "$ROOT/commands" "$ROOT/references" "$ROOT/lib" --include=*.md --include=*.py --include=*.sh | grep -q .'
 
 echo "Test: why"
 assert "contract finding has a why" 'grep -qF "\"why\": \"<the principle that puts the fix here, and the cost of keeping the code>\"" "$CONTRACT"'
 assert "contract drops a finding with no cost of keeping the code" 'grep -qF "Every finding has a \`why\`" "$CONTRACT" && grep -qF "It works today, so why change it?" "$CONTRACT"'
-assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "A log, a metric, or an alert only shows a failure" "$R1" && grep -qF "changes the HTTP status and body, not a metric" "$R1"'
+assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "A log, a metric, or an alert only shows a failure" "$A/ops-reviewer.md" && grep -qF "changes the HTTP status and body, not a metric" "$A/ops-reviewer.md"'
 assert "page builder takes Why it matters from why" 'grep -qF "Take it from the \`why\` of the finding" "$A/review-page-builder.md"'
 assert "reply loop posts one why sentence per finding" 'grep -qF "one sentence on why the change is worth it" "$ROOT/references/reply-loop.md"'
 
@@ -70,7 +71,7 @@ assert "contract finding format has refs" 'grep -qF "\"refs\": [" "$CONTRACT"'
 for form in '`code <path>:<start>-<end>`' '`diff <path> "<text>"`' '`grep [-w]' '`merge-tree`' '@merged'; do
   assert "contract defines ref form $form" 'grep -qF "$form" "$CONTRACT"'
 done
-assert "correctness searches the test merge" 'grep -q "merge-drift" "$R1" && grep -q "MERGED_TREE" "$R1"'
+assert "correctness searches the test merge" 'grep -q "merge-drift" "$A/correctness-reviewer.md" && grep -q "MERGED_TREE" "$A/correctness-reviewer.md"'
 
 echo "Test: review page builder agent"
 P="$A/review-page-builder.md"

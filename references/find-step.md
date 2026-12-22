@@ -32,4 +32,9 @@ Claude Code sends a notice when an agent ends. Wait for that notice, and start n
 python3 "<PLUGIN_ROOT>/lib/assemble-report.py" build "<REVIEW_DIR>"
 ```
 
-It writes `findings.json` and `report.md`, and prints the verdict, one line for each finding, and `REPORT_FILE=`.
+It writes `findings.json` and `report.md`, and prints the verdict, one line for each finding (`<severity>  <id>  <file>:<line>  <claim>`), and `REPORT_FILE=`.
+
+No reviewer sees the findings of another one, so read the lines once for these two cases. When you find one, run the command a second time with one option for each pair:
+
+- `--merge <kept id>=<other id>`: two findings have the same root cause in the same code, so one fix solves both. The kept finding gets the sources, the refs, the reason, and the higher severity of both. Two defects on one line stay two findings, and so do a bug and the missing test for it. If you are not sure, do not merge.
+- `--disagree <id>=<id>`: the fixes of two findings exclude each other. Both stay, and the author picks one.

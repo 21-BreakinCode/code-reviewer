@@ -59,5 +59,5 @@ Write the object of the contract to `OUT_FILE`. Set each `tag` to `policy:<tag>`
 ## Boundaries
 
 1. Cite only the policy. If you cannot quote a concept for a finding, drop it.
-2. Do not repeat generic findings (bugs, tests, security). `pr-reviewer` owns them.
+2. Do not repeat generic findings (bugs, tests, security). The other reviewers own them.
 3. A thin policy is fine. Do not pad.

@@ -41,9 +41,10 @@ assert "reviews every file but the lock file, and a deleted file too" '[ "$(past
 assert "the lock file is listed as excluded" '[ "$(jq -r ".excluded[]" "$T/round-1/prep.json")" = package-lock.json ]'
 assert "the first round reads the whole diff" '[ "$(value_of DIFF_FILE)" = "$T/round-1/pr.diff" ] && cmp -s "$T/round-1/pr.diff" "$FAKE_GH_DIR/pr.diff"'
 assert "the test merge ran" '[ -n "$(value_of MERGED_TREE)" ]'
-assert "no policy means one agent" '[ "$(value_of AGENTS)" = pr-reviewer ] && grep -q "CODE_REVIEWER_POLICY_DIR not set" "$T/round-1/prep.json"'
+COMMON="correctness-reviewer test-reviewer security-reviewer ops-reviewer simplicity-reviewer"
+assert "no policy means the five common reviewers" '[ "$(value_of AGENTS)" = "$COMMON" ] && grep -q "CODE_REVIEWER_POLICY_DIR not set" "$T/round-1/prep.json"'
 assert "the PR title is the default context" '[ "$(value_of CONTEXT)" = "Change \$(touch pwned) a" ] && [ ! -e "$REPO/pwned" ]'
-assert "a policy dir adds the policy reviewer" 'mkdir "$T/policy" && [ "$(cd "$REPO" && CODE_REVIEWER_POLICY_DIR="$T/policy" python3 "$PREPARE" 7 "$T/with-policy" | sed -n "s/^AGENTS=//p")" = "pr-reviewer policy-reviewer" ]'
+assert "a policy dir adds the policy reviewer" 'mkdir "$T/policy" && [ "$(cd "$REPO" && CODE_REVIEWER_POLICY_DIR="$T/policy" python3 "$PREPARE" 7 "$T/with-policy" | sed -n "s/^AGENTS=//p")" = "$COMMON policy-reviewer" ]'
 
 echo "Test: later round"
 git_q switch -q main

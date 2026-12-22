@@ -24,14 +24,14 @@ agent() {  # <file id> <agent type> <hour:minute> ; one reply on two lines, then
 }
 run() { set +e; OUT="$(python3 "$USAGE" "$@" 2>&1)"; RC=$?; set -e; }
 
-agent old code-reviewer:pr-reviewer 09:00
+agent old code-reviewer:correctness-reviewer 09:00
 agent other wstack:reviewer 10:05
 run "$T/round-1"
 assert "no agent of this round is an error, with no file" '[ "$RC" -eq 1 ] && grep -q "^error: no code-reviewer agent" <<<"$OUT" && [ ! -e "$T/round-1/usage.json" ]'
 
-agent new code-reviewer:pr-reviewer 10:05
+agent new code-reviewer:correctness-reviewer 10:05
 run "$T/round-1"
-assert "counts only the agents of this plugin and this round" '[ "$RC" -eq 0 ] && [ "$(jq -r ".agents | map(.agent) | join(\",\")" "$T/round-1/usage.json")" = pr-reviewer ]'
+assert "counts only the agents of this plugin and this round" '[ "$RC" -eq 0 ] && [ "$(jq -r ".agents | map(.agent) | join(\",\")" "$T/round-1/usage.json")" = correctness-reviewer ]'
 assert "a reply on two lines counts once" '[ "$(jq -c ".total" "$T/round-1/usage.json")" = "{\"input\":2,\"cache_write\":20,\"cache_read\":200,\"output\":10}" ]'
 assert "time runs from the first line to the last" '[ "$(jq ".agents[0].seconds" "$T/round-1/usage.json")" = 30 ]'
 run "$T"

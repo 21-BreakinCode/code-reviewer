@@ -18,6 +18,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+REVIEWERS = tuple(f'{scope}-reviewer' for scope in ('correctness', 'test', 'security', 'ops', 'simplicity'))
 LIB_DIR = Path(__file__).resolve().parent
 PR_FIELDS = 'number,title,body,url,author,headRefName,baseRefName,headRefOid,additions,deletions,changedFiles'
 NOT_REVIEWED = re.compile(
@@ -104,7 +105,7 @@ def prepare(options):
         'head_local': head_local,
         'policy_dir': policy,
         'policy_off_reason': policy_off_reason,
-        'agents': (['pr-reviewer'] if reviewed else []) + (['policy-reviewer'] if reviewed and policy else []),
+        'agents': (list(REVIEWERS) if reviewed else []) + (['policy-reviewer'] if reviewed and policy else []),
         'excluded': [path for path in in_scope if NOT_REVIEWED.search(path)],
         'unchanged': [path for path in parts if path not in in_scope],
         'prior_dir': str(options.prior.resolve()) if options.prior else '',
