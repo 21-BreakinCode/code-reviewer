@@ -19,6 +19,13 @@
         "hooks": [
           {
             "type": "command",
+            "if": "Bash(gh *)",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/review_body_hook.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(*/gh *)",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/review_body_hook.py\"",
             "timeout": 5
           }
