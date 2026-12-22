@@ -13,7 +13,7 @@ echo "Test: shared contract"
 assert "contract exists" '[ -f "$CONTRACT" ]'
 assert "contract has PR-head fallback (Review Focus 5)" 'grep -q "cat-file -e" "$CONTRACT" && grep -q "only source of truth" "$CONTRACT"'
 assert "contract forbids repo writes" 'grep -q "git checkout" "$CONTRACT"'
-assert "contract defines none" 'grep -q "findings part is exactly \`none\`" "$CONTRACT"'
+assert "contract defines an empty result" 'grep -qF "With no findings, \`findings\` is an empty list" "$CONTRACT" && grep -qF "Never write an empty \`findings\` list for a diff that you did not read" "$CONTRACT"'
 
 check_reviewer() {  # <name> <model>
   local agent_name="$1" agent_model="$2"
@@ -22,49 +22,42 @@ check_reviewer() {  # <name> <model>
   [ -f "$f" ] || return 0
   assert "$agent_name name" '[ "$(fm_value "$f" name)" = "$agent_name" ]'
   assert "$agent_name model $agent_model" '[ "$(fm_value "$f" model)" = "$agent_model" ]'
-  assert "$agent_name tools Read,Bash only" '[ "$(fm_value "$f" tools)" = "[\"Read\", \"Bash\"]" ]'
+  assert "$agent_name tools Read,Bash,Write" '[ "$(fm_value "$f" tools)" = "[\"Read\", \"Bash\", \"Write\"]" ]'
   assert "$agent_name reads contract" 'grep -q "\${CLAUDE_PLUGIN_ROOT}/references/review-contract.md" "$f"'
 }
 
 echo "Test: reviewer agents"
-check_reviewer correctness-reviewer opus
-check_reviewer test-reviewer sonnet
-check_reviewer security-reviewer sonnet
-check_reviewer ops-reviewer sonnet
-check_reviewer simplicity-reviewer sonnet
+check_reviewer pr-reviewer opus
 check_reviewer policy-reviewer opus
-
-echo "Test: orchestrator"
-O="$A/pr-review-orchestrator.md"
-assert "orchestrator model sonnet" '[ "$(fm_value "$O" model)" = "sonnet" ]'
-assert "orchestrator tools" '[ "$(fm_value "$O" tools)" = "[\"Bash\", \"Read\", \"Write\", \"Agent\"]" ]'
-assert "orchestrator passes the diff by path" 'grep -q "DIFF_FILE=" "$O"'
-assert "orchestrator uses new resolver" 'grep -q "lib/resolve-policy-dir.sh" "$O"'
-assert "orchestrator has no AskUserQuestion" '! grep -q "AskUserQuestion" "$O"'
-assert "Phase 5 does not reuse \$REVIEW_DIR" '! sed -n "/^## Phase 5/,\$p" "$O" | grep -qF "\$REVIEW_DIR"'
-assert "Phase 1 prints labeled DIFF_FILE" 'grep -qF "DIFF_FILE=%s" "$O"'
+R1="$A/pr-reviewer.md"
+for scope in correctness security ops tests simplicity; do
+  assert "pr-reviewer covers $scope" 'grep -qE "^## Scope [1-5]: $scope$" "$R1"'
+done
+assert "contract lets a reviewer write only OUT_FILE" 'grep -qF "\`OUT_FILE\` is the only file that you write" "$CONTRACT"'
+assert "contract makes the reviewer check its quotes with the script" 'grep -qF "lib/assemble-report.py\" check" "$CONTRACT"'
 assert "contract defines error output" 'grep -qF "error:" "$CONTRACT"'
-assert "orchestrator shows agent errors" 'grep -qF "=error" "$O"'
-assert "orchestrator runs the base drift check" 'grep -q "lib/check-base-drift.sh" "$O"'
-assert "orchestrator gives MERGED_TREE to correctness" 'grep -q "^MERGED_TREE=.*correctness-reviewer only" "$O"'
-assert "orchestrator writes findings with ids and refs" 'grep -q "\"id\": .*\"refs\": \[" "$O"'
-assert "orchestrator writes report.md and pr.json" 'grep -qF "<REVIEW_DIR>/report.md" "$O" && grep -qF "/pr.json" "$O"'
-assert "orchestrator never prints the gh token" 'grep -qF "Never print the token" "$O"'
 
-echo "Test: why and fix reconcile"
-assert "contract finding has a Why line between Ref and Fix" 'grep -A1 "^  Ref: <evidence ref>" "$CONTRACT" | grep -q "^  Why: <" && grep -A1 "^  Why: <" "$CONTRACT" | grep -q "^  Fix: <"'
-assert "contract drops a finding with no cost of keeping the code" 'grep -qF "Every finding has a \`Why:\` line" "$CONTRACT" && grep -qF "It works today, so why change it?" "$CONTRACT"'
-assert "orchestrator writes why into findings.json" 'grep -qF "\"why\": \"<Why line>\"" "$O" && grep -qF "Copy the \`Why:\` line into \`why\`" "$O"'
-assert "drift finding has a Why line" 'grep -A1 "^  Ref: merge-tree" "$O" | grep -q "^  Why: "'
-assert "orchestrator reconciles the fixes" 'grep -qF "Reconcile the fixes" "$O" && grep -qF "(reviewers disagree)" "$O"'
-assert "report has a Fix conflicts line" 'grep -qF "> Fix conflicts: none | <n> reconciled: <finding ids>" "$O"'
-assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "A log, a metric, or an alert only shows a failure" "$A/ops-reviewer.md" && grep -qF "changes the HTTP status and body, not a metric" "$A/ops-reviewer.md"'
+echo "Test: find step"
+S="$ROOT/references/find-step.md"
+assert "find step prepares, reviews, assembles" '[ "$(grep -c "^## [123]\. " "$S")" -eq 3 ] && grep -q "lib/prepare-review.py" "$S" && grep -q "assemble-report.py\" build" "$S"'
+assert "find step never prints the gh token" 'grep -qF "Never print the token" "$S"'
+assert "find step never reviews a partial diff" 'grep -qF "Never review a partial diff" "$S"'
+for command in review-pr re-review; do
+  assert "$command runs the find step" 'grep -qF "references/find-step.md" "$ROOT/commands/$command.md"'
+done
+assert "review-pr does not ask what the PR is about" 'grep -qF "Do not ask the user what the PR is about" "$ROOT/commands/review-pr.md"'
+assert "no file names a removed agent" '! grep -rnE "pr-review-orchestrator|(correctness|test|security|ops|simplicity)-reviewer" "$ROOT/agents" "$ROOT/commands" "$ROOT/references" "$ROOT/lib" --include=*.md --include=*.py --include=*.sh | grep -q .'
+
+echo "Test: why"
+assert "contract finding has a why" 'grep -qF "\"why\": \"<the principle that puts the fix here, and the cost of keeping the code>\"" "$CONTRACT"'
+assert "contract drops a finding with no cost of keeping the code" 'grep -qF "Every finding has a \`why\`" "$CONTRACT" && grep -qF "It works today, so why change it?" "$CONTRACT"'
+assert "ops: a metric only shows a failure, the fix is the response" 'grep -qF "A log, a metric, or an alert only shows a failure" "$R1" && grep -qF "changes the HTTP status and body, not a metric" "$R1"'
 assert "page builder takes Why it matters from why" 'grep -qF "Take it from the \`why\` of the finding" "$A/review-page-builder.md"'
 assert "reply loop posts one why sentence per finding" 'grep -qF "one sentence on why the change is worth it" "$ROOT/references/reply-loop.md"'
 
 echo "Test: collaborator tone"
 assert "contract: a claim is a statement, never a question to the author" 'grep -qF "Never write it as a question that asks the author to defend a choice" "$CONTRACT"'
-assert "contract: a design finding greps for an existing setup first" 'grep -qF "grep for an existing one that covers the same need. Add that grep as a \`Ref:\`" "$CONTRACT"'
+assert "contract: a design finding greps for an existing setup first" 'grep -qF "grep for an existing one that covers the same need. Add that grep to \`refs\`" "$CONTRACT"'
 assert "reply loop: Blocker line" 'grep -qF "\`## Blocker\`: \"Must change before merge.\"" "$ROOT/references/reply-loop.md"'
 assert "reply loop: Suggestion line" 'grep -qF "\`## Suggestion\`: \"Recommended. You decide. If you keep the code, a short reason is enough.\"" "$ROOT/references/reply-loop.md"'
 assert "reply loop: Nit line" 'grep -qF "\`## Nit\`: \"Optional. No reply or change needed.\"" "$ROOT/references/reply-loop.md"'
@@ -72,11 +65,11 @@ assert "followup: a declined Suggest or Nit is moot" 'grep -qF "A finding with t
 assert "page builder: suggest Skip for a Nit or moot repeat" 'grep -qF "If the prior call of that id was Nit, or \`followup\` marks that id \`moot\`, write the call Skip" "$A/review-page-builder.md"'
 
 echo "Test: evidence refs (review page)"
-assert "contract finding format has Ref lines" 'grep -q "^  Ref: <evidence ref>" "$CONTRACT"'
+assert "contract finding format has refs" 'grep -qF "\"refs\": [" "$CONTRACT"'
 for form in '`code <path>:<start>-<end>`' '`diff <path> "<text>"`' '`grep [-w]' '`merge-tree`' '@merged'; do
   assert "contract defines ref form $form" 'grep -qF "$form" "$CONTRACT"'
 done
-assert "correctness searches the test merge" 'grep -q "merge-drift" "$A/correctness-reviewer.md" && grep -q "MERGED_TREE" "$A/correctness-reviewer.md"'
+assert "correctness searches the test merge" 'grep -q "merge-drift" "$R1" && grep -q "MERGED_TREE" "$R1"'
 
 echo "Test: review page builder agent"
 P="$A/review-page-builder.md"
@@ -87,7 +80,7 @@ assert "page builder tools Read,Bash,Write,Edit" '[ "$(fm_value "$P" tools)" = "
 assert "page builder edits only the flagged parts of page.json" 'grep -qF "change only the parts of \`page.json\` that the lines name, with the Edit tool" "$P"'
 assert "page builder reads contract" 'grep -q "\${CLAUDE_PLUGIN_ROOT}/references/review-contract.md" "$P"'
 assert "page builder runs the builder script" 'grep -q "\${CLAUDE_PLUGIN_ROOT}/lib/build-review-page.py" "$P"'
-assert "page builder draws before and after diagrams" 'grep -q "Draw the architecture before and after" "$P" && grep -qF "@base" "$P"'
+assert "page builder draws diagrams only for a change of structure" 'grep -qF "Draw them only when the PR changes the structure" "$P" && grep -q "Draw the architecture before and after" "$P" && grep -qF "@base" "$P"'
 assert "am CLI is bundled with its license" '[ -f "$ROOT/lib/am.mjs" ] && grep -q "MIT License" "$ROOT/lib/am.LICENSE"'
 assert "contract defines the @base ref" 'grep -qF "@base" "$CONTRACT"'
 
@@ -101,8 +94,6 @@ assert "command never switches the gh account" 'grep -qF "Never run \`gh auth sw
 assert "command uses no Artifact tools" '! fm "$C" | grep -q "Artifact"'
 assert "command keeps the review in the store" 'grep -qF "lib/review-store.sh new" "$C" && grep -qF "REVIEW_DIR=<path>" "$C"'
 assert "command hands replies to the reply loop" 'grep -qF "references/reply-loop.md" "$C"'
-assert "orchestrator uses the given review dir" '! grep -q "mktemp" "$O" && grep -qF "REVIEW_DIR=\"<REVIEW_DIR>\"" "$O"'
-assert "orchestrator keeps prior ids" 'grep -q "PRIOR_FINDINGS" "$O"'
 
 echo "Test: reply loop"
 L="$ROOT/references/reply-loop.md"
@@ -113,14 +104,17 @@ assert "reply loop never posts without approval" 'grep -q "Never post without ap
 assert "reply loop records the post for re-review" 'grep -qF "posted.json" "$L"'
 H="$ROOT/hooks/hooks.json"
 assert "reply hook is registered" 'jq -e ".hooks.UserPromptSubmit[0].hooks[0].command | test(\"lib/reply_hook.py\")" "$H" >/dev/null'
+assert "review body hook starts only for gh commands" '[ "$(jq -r "[.hooks.PreToolUse[0].hooks[].if] | join(\",\")" "$H")" = "Bash(gh *),Bash(/opt/homebrew/bin/gh *),Bash(/usr/local/bin/gh *),Bash(/usr/bin/gh *)" ]'
+# A pattern with a wildcard in the command name also starts the hook on each command with a $, which is half of them.
+assert "no hook filter has a wildcard in the command name" '! jq -r ".hooks.PreToolUse[].hooks[].if" "$H" | grep -qE "^Bash\([^ ]*\*[^ ]* "'
 assert "review body hook is registered on Bash" 'jq -e ".hooks.PreToolUse[0].matcher == \"Bash\" and (.hooks.PreToolUse[0].hooks[0].command | test(\"lib/review_body_hook.py\"))" "$H" >/dev/null'
 
 echo "Test: re-review and clean"
 R="$ROOT/commands/re-review.md"
 F="$A/followup-checker.md"
 assert "re-review reads the last round" 'grep -qF "lib/review-store.sh latest" "$R"'
-assert "re-review runs both jobs in one message" 'grep -q "In ONE message" "$R" && grep -q "code-reviewer:followup-checker" "$R" && grep -q "code-reviewer:pr-review-orchestrator" "$R"'
-assert "re-review passes the prior round" 'grep -qF "PRIOR_FINDINGS=<PRIOR_DIR>/findings.json" "$R" && grep -qF "PRIOR_DIR=<path>" "$R"'
+assert "re-review runs both jobs in one message" 'grep -qF "in the same message as the reviewers" "$R" && grep -q "code-reviewer:followup-checker" "$R"'
+assert "re-review assembles after the follow-up check" 'grep -qF "Start its step 3 only after every agent returned" "$R" && grep -qF "PRIOR_DIR=<path>" "$R"'
 assert "followup-checker name and tools" '[ "$(fm_value "$F" name)" = followup-checker ] && [ "$(fm_value "$F" tools)" = "[\"Read\", \"Bash\", \"Write\"]" ]'
 assert "followup-checker reads contract" 'grep -q "\${CLAUDE_PLUGIN_ROOT}/references/review-contract.md" "$F"'
 assert "followup-checker writes followup.json" 'grep -qF "<REVIEW_DIR>/followup.json" "$F"'

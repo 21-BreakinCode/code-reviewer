@@ -18,13 +18,15 @@ First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md`. Its "Evidence
 
 ## Step 1: Read the review
 
-Read these files in `<REVIEW_DIR>`: `report.md`, `findings.json`, `drift.json`, and `pr.json`. HEAD_SHA is `headRefOid` in `pr.json`. If `drift.json` has `"status": "checked"`, MERGED_TREE is its `merged_tree`.
+Read these files in `<REVIEW_DIR>`: `report.md`, `findings.json`, `drift.json`, and `pr.json`. A script already looked up each quoted line. A finding with `"flag": "unverified location"` has a quote that git does not have, so check it with the most care. HEAD_SHA is `headRefOid` in `pr.json`. If `drift.json` has `"status": "checked"`, MERGED_TREE is its `merged_tree`.
 
 Done when: you know the id, severity, and refs of every finding in `findings.json`.
 
 ## Step 2: Check each finding against the code
 
-For each finding:
+If a finding has `"carried": true` and `<PRIOR_DIR>/page.json` has its id, copy that page entry, and read its refs again at the new head. Write a new entry only when the code of a ref changed.
+
+For each other finding:
 
 1. Pull each ref from git and read the lines. Read code with `git -C "<REPO_ROOT>" show "<HEAD_SHA>:<path>"`, diff hunks in `<REVIEW_DIR>/pr.diff`, and searches with `git -C "<REPO_ROOT>" grep -n <args> <HEAD_SHA>`.
 2. Split the finding into claims. A claim is one sentence that the evidence supports.
@@ -41,7 +43,9 @@ Done when: every finding has claims, and you read the output of every ref on a `
 
 ## Step 3: Draw the architecture before and after
 
-Every page has two diagrams of the code that the PR touches: one at the merge base, one at the PR head. The reader compares them to see how the structure changes.
+Draw them only when the PR changes the structure: it adds, removes, moves, or splits a module, a class, or an interface, or it changes who calls whom. For any other PR, leave out `arch` and go to the next step.
+
+The two diagrams show the code that the PR touches: one at the merge base, one at the PR head. The reader compares them to see how the structure changes.
 
 1. Pick the view. If the PR changes classes, interfaces, or their members, use `class`. If it changes modules, call paths, or data flow, use `flow`. Both diagrams use the same kind.
 2. Read the code at the merge base with `code <path>:<start>-<end> @base` refs. Read the code at the PR head with plain refs. To see the base code, run `git -C "<REPO_ROOT>" merge-base <HEAD_SHA> <base>` and `git show <merge-base>:<path>`. `<base>` is the `base` in `drift.json`, or `baseRefName` in `pr.json`.
@@ -49,7 +53,7 @@ Every page has two diagrams of the code that the PR touches: one at the merge ba
 4. Keep the views alike: the same nodes in the same places, so the change stands out. In the after diagram, put `*` before each new or changed name (`class *PageBuilder`, `A -> *B`).
 5. Keep each diagram to the part that the PR touches, about 3 to 12 nodes. Run `node ${CLAUDE_PLUGIN_ROOT}/lib/am.mjs help class` or `help flow` for the syntax.
 
-Done when: both diagrams name only code that their refs show.
+Done when: both diagrams name only code that their refs show, or the PR changes no structure.
 
 ## Step 3b: Carry over the last review
 
@@ -102,7 +106,7 @@ Write `<REVIEW_DIR>/page.json` with the Write tool:
 - Only the reply loop writes `round` in a decision: the round of the reply that answered it. The builder folds a finding with a Block, Suggest, or Nit call of the current round, unless its panel holds an answer to a question of the last reply. It leaves out a finding with a Skip call of the current round.
 
 - `findings` has one entry for each id in `findings.json`. Copy each id exactly. The page tags the questions of each finding with its id, and the reply of the user names it.
-- `arch.<side>.source` is the diagram body only, without fence lines. Write new lines as `\n`. `direction` is `LR`, `TB`, `BT`, or `RL`, and the default is `LR`. If a long chain gets too wide, use `TB`.
+- `arch` is optional. With it, both sides are there. `arch.<side>.source` is the diagram body only, without fence lines. Write new lines as `\n`. `direction` is `LR`, `TB`, `BT`, or `RL`, and the default is `LR`. If a long chain gets too wide, use `TB`.
 - `title` names the problem, not the code. For example: "The migration can block the tasks table".
 - `points` start with "What happens" and "Why it matters". "Why it matters" answers the author's question "It works today, so why change it?". Take it from the `why` of the finding in `findings.json`, and check it as you check a claim. If the finding has no `why`, write one from the code: the principle that puts the fix here, and the cost of keeping the code. When it helps, add "Size of the work" or "Risk today".
 - `fixes` start with the fix of the finding, then the other real options, at most six. When a fix has more than one action, give `steps`. Use the ids `a`, `b`, and `c`.

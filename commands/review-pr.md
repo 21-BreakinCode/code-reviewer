@@ -1,20 +1,20 @@
 ---
 description: "Multi-agent PR review with an interactive review page: five common reviewers plus an optional repo-specific policy layer"
-argument-hint: "<pr-number>"
+argument-hint: "<pr-number> [what the PR is about]"
 allowed-tools: ["Bash", "Read", "Write", "Edit", "Agent", "AskUserQuestion"]
 ---
 
 # Multi-agent PR Review
 
-**PR Number**: $ARGUMENTS
+**Arguments**: $ARGUMENTS
 
 Every run is a new review. For a PR that you reviewed before, run every step again, and build a new page in a new round dir. Never reuse an older review page or an older reply. To check the new commits of a PR against the last review, use `/code-reviewer:re-review <pr-number>`.
 
 ## Step 1: Validate input
 
-If `$ARGUMENTS` is empty or not numeric, tell the user:
+The first word of the arguments is the PR number, `<number>` below. If it is missing or not numeric, tell the user:
 
-> Usage: `/code-reviewer:review-pr <pr-number>` (for example, `/code-reviewer:review-pr 5`)
+> Usage: `/code-reviewer:review-pr <pr-number> [what the PR is about]` (for example, `/code-reviewer:review-pr 5 new login flow`)
 
 Then stop.
 
@@ -23,7 +23,7 @@ Then run `node --version`. If `node` is not found, or its major version is lower
 ## Step 2: Fetch PR metadata
 
 ```bash
-gh pr view $ARGUMENTS --json number,title,body,url,headRefName,baseRefName,headRefOid,additions,deletions,changedFiles,files,state,author
+gh pr view <number> --json number,title,body,url,headRefName,baseRefName,headRefOid,additions,deletions,changedFiles,files,state,author
 ```
 
 If the command fails, the active gh account can be one that cannot see this repo. List the other accounts with `gh auth status`. For each other account, run the same command again with `GH_TOKEN="$(gh auth token --user <login>)"` in front of `gh`. When one works, set `GH_LOGIN=<login>`, and put the same prefix in front of every later `gh` command of this review. Never run `gh auth switch`, and never print a token. If no account works, tell the user the PR was not found and stop.
@@ -49,13 +49,13 @@ git cat-file -e "<LATEST_BASE>^{commit}" && echo BASE_LOCAL=yes || echo BASE_LOC
 If either line says `no`, ask with `AskUserQuestion` before you fetch:
 
 - "Fetch (recommended)": run `git fetch <remote> <baseRefName> "pull/<number>/head"`. `<remote>` is the remote whose URL has `<owner>/<repo>`, usually `origin`. The fetch adds commits to the local clone and changes no branch or file.
-- "Skip": the reviewers read the diff only. Without the PR head, there is no review page. Without the latest base, there is no base drift check.
+- "Skip": the reviewer reads the diff only. Without the PR head, there is no review page. Without the latest base, there is no base drift check.
 
-## Step 4: Ask user for context
+## Step 4: Set the context
 
-Ask with `AskUserQuestion`: "What is this PR about? This helps focus the review on what matters." Give two or three short options drawn from the PR title and body, for example "New feature for user authentication" or "Bugfix for login timeout on slow networks". The user can type another answer in the free-text option. Wait for the answer.
+`CONTEXT` is the text after the PR number in the arguments, unchanged. If there is none, leave it empty: the script then uses the PR title. Do not ask the user what the PR is about.
 
-## Step 5: Dispatch the orchestrator
+## Step 5: Find the problems
 
 Make the review dir. It stays until `/code-reviewer:clean` finds the PR merged.
 
@@ -63,26 +63,9 @@ Make the review dir. It stays until `/code-reviewer:clean` finds the PR merged.
 bash ${CLAUDE_PLUGIN_ROOT}/lib/review-store.sh new "<PR url>" "<GH_LOGIN, or empty>"
 ```
 
-Keep `REVIEW_DIR` from the output.
+Keep `REVIEW_DIR` from the output. Then read `${CLAUDE_PLUGIN_ROOT}/references/find-step.md` and follow it with an empty `PRIOR_DIR`. Keep `REPO_ROOT` from its output.
 
-Launch `code-reviewer:pr-review-orchestrator` with the Agent tool and this prompt:
-
-```
-Review PR #<number>
-
-PR metadata:
-<paste the gh pr view output>
-
-User context: "<user description>"
-REVIEW_DIR=<path>
-LATEST_BASE=<sha, or empty>
-GH_LOGIN=<login, or empty>
-PRIOR_FINDINGS=
-
-Run Phase 1 to Phase 6 and emit the report.
-```
-
-The orchestrator prepares the shared input and test-merges the PR into the latest base. It resolves the policy dir, dispatches the reviewers in parallel, and writes the report. It asks no questions. When the orchestrator returns, print its report to the user verbatim. Keep `REPO_ROOT` from its `Review files:` line.
+Show the user the verdict, the finding lines, and the path of `report.md`. Do not print the whole report: the review page shows the same findings with their code.
 
 ## Step 6: Build the review page
 
@@ -97,9 +80,15 @@ CONTEXT=<user context>
 PRIOR_DIR=
 ```
 
-It writes `page.json`, builds the page with the bundled am CLI, a fork of answer-me-with-html, and the GitHub theme, and returns `PAGE_FILE=<path>`. If it returns `error: ...`, show the error and stop. The report above is then the full result.
+It writes `page.json`, builds the page with the bundled am CLI, a fork of answer-me-with-html, and the GitHub theme, and returns `PAGE_FILE=<path>`. If it returns `error: ...`, show the error, print `report.md`, and stop. The report is then the full result.
 
-Open the page: `open "<PAGE_FILE>"` on macOS, `xdg-open "<PAGE_FILE>"` on Linux. Give the user the path as a `file://` link, and tell them: "Read the page from the top. It shows the architecture before and after the PR, then each finding with its evidence. Answer the questions on the page, press Reply, and paste the reply here."
+Then save what the round cost. If the script prints `error:`, go on without it.
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/lib/review-usage.py "<REVIEW_DIR>"
+```
+
+Open the page: `open "<PAGE_FILE>"` on macOS, `xdg-open "<PAGE_FILE>"` on Linux. Give the user the path as a `file://` link, and tell them: "Read the page from the top. It shows each finding with its evidence. If the PR changes the structure of the code, it starts with the architecture before and after. Answer the questions on the page, press Reply, and paste the reply here."
 
 The page is a local file. Nothing is published.
 

@@ -1,0 +1,4 @@
+[
+ {"id": "attached-short-flag", "severity": "important", "scope": "correctness", "file": "lib/review_body_hook.py", "lines": [121, 137], "what": "body_flag does not read the attached short forms -bText and -Ffile, so gh pr review -b\"text\" passes with no check. Fixed later in c048778."},
+ {"id": "flag-before-subcommand", "severity": "important", "scope": "correctness", "file": "lib/review_body_hook.py", "lines": [101, 118], "what": "post_calls needs the words gh, pr, and review next to each other, so gh pr -R owner/repo review --body \"text\" passes with no check."}
+]

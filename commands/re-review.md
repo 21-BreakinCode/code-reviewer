@@ -1,5 +1,5 @@
 ---
-description: "Review a PR again after new commits: check the last findings and run the full review again"
+description: "Review a PR again after new commits: check the last findings and review what changed"
 argument-hint: "<pr-number>"
 allowed-tools: ["Bash", "Read", "Write", "Edit", "Agent", "AskUserQuestion"]
 ---
@@ -8,7 +8,7 @@ allowed-tools: ["Bash", "Read", "Write", "Edit", "Agent", "AskUserQuestion"]
 
 **PR Number**: $ARGUMENTS
 
-A re-review is round 2 or later of a PR that `/code-reviewer:review-pr` reviewed. It reads the last round from the review store, so it works after `/compact`. Two jobs run in parallel: `followup-checker` judges each finding of the last round against the new commits, and the full review runs again on the new head. The new page starts with "What changed since the last review".
+A re-review is round 2 or later of a PR that `/code-reviewer:review-pr` reviewed. It reads the last round from the review store, so it works after `/compact`. Two jobs run in parallel: `followup-checker` judges each finding of the last round against the new commits, and the review runs on the files whose PR diff changed since that round. A finding of the last round that is still open comes back with its id. The new page starts with "What changed since the last review".
 
 ## Step 1: Validate input
 
@@ -50,10 +50,9 @@ Keep `REVIEW_DIR`. It is the next round dir, next to `PRIOR_DIR`.
 
 ## Step 6: Run both jobs in parallel
 
-In ONE message, launch these two Agent calls:
+Read `${CLAUDE_PLUGIN_ROOT}/references/find-step.md` and follow it with the saved `CONTEXT` and with `PRIOR_DIR`. Change two things:
 
-1. `code-reviewer:pr-review-orchestrator`, with the prompt of Step 5 of `review-pr.md`. Use the saved `CONTEXT`, and set `PRIOR_FINDINGS=<PRIOR_DIR>/findings.json`.
-2. `code-reviewer:followup-checker`, with this prompt:
+1. In its step 2, launch `code-reviewer:followup-checker` in the same message as the reviewers. Launch it also when `AGENTS` is `none`. Its prompt:
 
 ```
 PRIOR_DIR=<path>
@@ -65,7 +64,9 @@ PR_URL=<url>
 GH_LOGIN=<login, or empty>
 ```
 
-When both return, print the report of the orchestrator verbatim, then the summary line of `followup-checker`. If `followup-checker` returns `error: ...`, show the error. The page is then built without the follow-up table.
+2. Start its step 3 only after every agent returned, because the script reads `followup.json`. It brings back each finding that is still open and that the reviewers did not report again.
+
+Show the user the verdict, the finding lines, and the summary line of `followup-checker`. If `followup-checker` returns `error: ...`, show the error. The page is then built without the follow-up table.
 
 ## Step 7: Build the page
 

@@ -1,0 +1,11 @@
+{
+ "refs": {
+  "base": "47b5058",
+  "head": "ce80933"
+ },
+ "title": "Check the review body before gh posts it",
+ "headRefName": "review-body-hook",
+ "author": "william",
+ "body": "A PreToolUse hook on Bash reads the body of `gh pr review` and `gh pr comment`, and denies a body outside the review style. The page gets a Nit call.",
+ "context": "A hook that checks the review body before a post"
+}
