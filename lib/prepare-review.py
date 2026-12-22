@@ -155,7 +155,6 @@ def prepare(options):
         'policy_off_reason': policy_off_reason,
         'agents': agents if reviewed else [],
         'excluded': [path for path in in_scope if path not in reviewed],
-        'reviewed': reviewed,
         'covered_by': agents,
         'unchanged': [path for path in parts if path not in in_scope],
         'prior_dir': str(options.prior.resolve()) if options.prior else '',

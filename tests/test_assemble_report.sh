@@ -24,7 +24,7 @@ new_round() {  # <name> [latest base] ; makes $R with every input but the raw fi
   jq -n --arg head "$HEAD_SHA" '{number: 7, title: "Rename the helper", url: "https://github.com/acme/w/pull/7", author: {login: "dev"},
     headRefName: "pr", baseRefName: "main", headRefOid: $head, additions: 3, deletions: 2, changedFiles: 1}' > "$R/pr.json"
   jq -n --arg repo "$REPO" --arg sha "$HEAD_SHA" '{context: "A rename", repo_root: $repo, local_sha: $sha, head_local: true, policy_dir: "",
-    policy_off_reason: "policy: off", agents: ["correctness-reviewer"], excluded: ["yarn.lock"], unchanged: [], reviewed: ["app.py"], prior_dir: ""}' > "$R/prep.json"
+    policy_off_reason: "policy: off", agents: ["correctness-reviewer"], excluded: ["yarn.lock"], unchanged: [], prior_dir: ""}' > "$R/prep.json"
 }
 finding() {  # <id> <severity> <line> <evidence> [ref] [file]
   jq -n --arg id "$1" --arg severity "$2" --argjson line "$3" --arg evidence "$4" --arg ref "${5:-code app.py:1-3}" --arg file "${6:-app.py}" \
@@ -115,7 +115,7 @@ assert "a conflict is an important finding" '[ "$(field drift-conflict severity)
 echo "Test: re-review"
 new_round prior
 { finding fixed-one important 2 'def double(value):'; finding open-one important 3 'return value * 2'; finding again important 2 'def double(value):'; } | raw; run build "$R"
-prior_round() { new_round "$1"; jq --arg prior "$T/prior" '.prior_dir = $prior | .unchanged = ["app.py"] | .reviewed = ["other.py"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"; finding again critical 2 'def double(value):' | raw; }
+prior_round() { new_round "$1"; jq --arg prior "$T/prior" '.prior_dir = $prior | .unchanged = ["app.py"]' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"; finding again critical 2 'def double(value):' | raw; }
 prior_round with-followup
 echo '[{"id": "fixed-one", "status": "fixed"}, {"id": "open-one", "status": "open"}, {"id": "again", "status": "open"}]' > "$R/followup.json"
 run build "$R"
@@ -129,11 +129,16 @@ assert "the output names the findings of the last review" 'grep -q "open-one .*(
 assert "a finding that the follow-up check left out counts as open" '[ "$(field again carried)" = true ]'
 run build "$R" --merge open-one=other-name --merge fixed-one=moot-again
 assert "a problem reported again keeps its earlier id and gets the new text" '[ "$(field open-one summary)" = "Claim of other-name" ] && [ "$(field fixed-one summary)" = "Claim of moot-again" ] && [ -z "$(field other-name id)" ]'
+prior_round merge-lower; mkdir "$T/prior-critical"; jq 'map(if .id == "open-one" then .severity = "critical" else . end)' "$T/prior/findings.json" > "$T/prior-critical/findings.json"
+jq --arg prior "$T/prior-critical" '.prior_dir = $prior' "$R/prep.json" > "$R/p" && mv "$R/p" "$R/prep.json"
+echo '[{"id": "open-one", "status": "open"}, {"id": "fixed-one", "status": "fixed"}, {"id": "again", "status": "fixed"}]' > "$R/followup.json"
+finding other-name suggestion 3 'return value * 2' | jq '.tag = "ops:config"' | raw; run build "$R" --merge open-one=other-name
+assert "a merge into an earlier finding never lowers its severity" 'grep -qx "VERDICT=REQUEST_CHANGES" <<<"$OUT" && [ "$(jq -c ".[0] | [.id, .severity, .summary, .sources]" "$R/findings.json")" = "[\"open-one\",\"critical\",\"Claim of other-name\",[\"correctness:bug\",\"ops:config\"]]" ]'
 prior_round same-id; echo '[]' > "$R/followup.json"; finding open-one important 1 'import app' 'code caller.py:1' caller.py | raw; run build "$R"
 assert "a new finding in another file does not take the id of an open one" '[ "$(field open-one carried)" = true ] && [ "$(field open-one-correctness-reviewer file)" = caller.py ]'
 prior_round no-followup; raw </dev/null; run build "$R"
 assert "a failed follow-up check never approves, and the report says so" 'grep -qx "VERDICT=NEEDS_DISCUSSION" <<<"$OUT" && grep -q "^> Follow-up check: error" "$R/report.md"'
-assert "with no follow-up check, a finding in a file that nobody read again stays" '[ "$(field open-one carried)" = true ] && [ "$(field fixed-one carried)" = true ]'
+assert "with no follow-up check, every finding of the last review stays" '[ "$(field open-one carried)" = true ] && [ "$(field fixed-one carried)" = true ]'
 
 run build
 assert "a call with no folder prints the usage" '[ "$RC" -eq 64 ] && grep -q "^usage: assemble-report.py" <<<"$OUT"'

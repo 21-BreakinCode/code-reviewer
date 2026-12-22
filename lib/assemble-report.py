@@ -156,15 +156,11 @@ def read_followup(review_dir):
         return None
 
 
-def carried_findings(prior, status, prep, new_ids):
+def carried_findings(prior, status, new_ids):
     """Findings of the last round that still hold and that this round did not report again.
-    The follow-up check decides. Without it, a finding holds when no reviewer read its file again."""
-    def still_holds(finding):
-        if status is None:
-            return finding['file'] not in prep['reviewed']
-        return status.get(finding['id'], 'open') in STILL_OPEN
-
-    return [{**finding, 'carried': True} for fid, finding in prior.items() if fid not in new_ids and still_holds(finding)]
+    The follow-up check decides. A finding with no status counts as open, so none gets lost."""
+    return [{**finding, 'carried': True} for fid, finding in prior.items()
+            if fid not in new_ids and (status or {}).get(fid, 'open') in STILL_OPEN]
 
 
 def unique_id(wanted, agent, taken):
@@ -183,13 +179,14 @@ def merged(findings, pairs, prior):
             raise PageError(f'--merge {kept_id}={other_id}: name two different ids that are not merged yet')
         other = by_id.pop(other_id)
         kept = by_id.get(kept_id)
-        if kept is None or kept.get('carried'):
+        if kept is None:
             by_id[kept_id] = {**other, 'id': kept_id}
             continue
+        from_last_review = kept.get('carried')
         by_id[kept_id] = {
-            **kept, 'severity': min(kept['severity'], other['severity'], key=SEVERITIES.index),
+            **(other if from_last_review else kept), 'id': kept_id, 'severity': min(kept['severity'], other['severity'], key=SEVERITIES.index),
             **{key: list(dict.fromkeys(kept[key] + other[key])) for key in ('sources', 'refs')},
-            'why': f'{kept["why"]} {other["why"]}',
+            'why': other['why'] if from_last_review else f'{kept["why"]} {other["why"]}',
         }
     return list(by_id.values())
 
@@ -324,7 +321,7 @@ def build(review_dir, pairs):
             findings.append({**{key: value for key, value in finding.items() if key != 'tag'},
                              'id': fid, 'sources': [finding['tag'] if ':' in finding['tag'] else f'{agent}:{finding["tag"]}']})
     findings += drift_finding(review)
-    findings += [located(review, prep, finding)[0] for finding in carried_findings(prior, status, prep, ids)]
+    findings += [located(review, prep, finding)[0] for finding in carried_findings(prior, status, ids)]
     findings = merged(findings, pairs['--merge'], prior)
     findings = with_disagreements(with_fix_order(findings, pairs['--order']), pairs['--disagree'])
     findings.sort(key=lambda finding: SEVERITIES.index(finding['severity']))
@@ -343,7 +340,7 @@ def build(review_dir, pairs):
     shown_ids = {finding['id'] for finding in findings}
     for fid, finding in prior.items():
         if fid not in shown_ids:
-            print(f'last review  {fid}  {finding["file"]}:{finding["line"]}  {finding["summary"]}  ({(status or {}).get(fid, "not checked")})')
+            print(f'last review  {fid}  {finding["file"]}:{finding["line"]}  {finding["summary"]}  ({(status or {}).get(fid, "open")})')
     if followup_failed:
         print(FOLLOWUP_FAILED)
     for agent in failed:
