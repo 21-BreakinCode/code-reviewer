@@ -6,6 +6,7 @@ STORE="$DIR/../lib/review-store.sh"
 CLEAN="$DIR/../lib/clean-reviews.sh"
 
 T="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 ROOT="$HOME/.claude/code-reviewer/reviews"
 URL="https://github.com/acme/widget/pull/7"

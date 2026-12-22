@@ -5,6 +5,7 @@ source "$DIR/_assert.sh"
 HOOK="$DIR/../lib/review_body_hook.py"
 
 T="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/repo"
 
 # hook <command> [cwd]: the hook output for a Bash call
