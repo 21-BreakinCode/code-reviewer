@@ -5,6 +5,7 @@ source "$DIR/_assert.sh"
 HOOK="$DIR/../lib/reply_hook.py"
 
 T="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
 export HOME="$T"
 PR_DIR="$HOME/.claude/code-reviewer/reviews/acme/widget/pr-7"
 mkdir -p "$PR_DIR/round-1/history"
@@ -14,6 +15,7 @@ hook() { jq -n --arg p "$1" '{prompt: $p}' | python3 "$HOOK"; }
 REPLY=$'# Re: acme/widget PR 7 review, round 1, version 1\n\n## Decisions\n1. [review] GitHub action?\n   → **Comment**'
 
 echo "Test: reply hook"
+assert "python3 runs without a mise download into the temp HOME" 'python3 -c pass && [ ! -e "$HOME/.local/share/mise" ]'
 assert "other prompts print nothing" '[ -z "$(hook "fix the login bug")" ]'
 assert "bad stdin prints nothing" '[ -z "$(echo "not json" | python3 "$HOOK")" ]'
 OUT="$(hook "$REPLY")"

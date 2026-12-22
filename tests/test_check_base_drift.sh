@@ -5,6 +5,7 @@ source "$DIR/_assert.sh"
 SUT="$DIR/../lib/check-base-drift.sh"
 
 T="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$T"' EXIT
 export GIT_CEILING_DIRECTORIES="$T"
 git_q() { git -c user.email=t@t -c user.name=t "$@"; }
 commit_all() { git_q -C "$REPO" add -A && git_q -C "$REPO" commit -q -m "$1"; }
