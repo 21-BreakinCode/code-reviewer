@@ -74,20 +74,20 @@ A big PR can split the core change into two stops. First print one line, `PR #<n
 Give each stop these parts, in this order:
 
 1. The label `Stop <n>/<total>: <stop name>` on a line of its own.
-2. One or two plain sentences: what this part is, and what the PR changes in it. Explain a term the first time you use it. Give the smallest complete answer, then stop.
+2. A short, plain account for a reader who has not seen this code: what this part is, and what the PR changes in it. Explain a term the first time you use it.
 3. One fenced ASCII diagram. It draws the diagram of the last stop again and adds the part of this stop, so the reader sees the change grow one part at a time. Mark an added part with `+`, a removed part with `-`, and a changed part with `~`. The first stop draws the smallest picture that shows the goal. Never use mermaid.
-4. The key lines of the diff, copied as they are, in a ```diff block, with `<path>:<line>` above the block. Show at most 15 lines, and leave out the lines that do not carry the idea.
+4. The key lines of the diff, copied as they are, in a ```diff block, with `<path>:<line>` above the block. Show only the lines that carry the idea.
 5. One check question with `AskUserQuestion`.
 
 The check question asks the reader to predict, connect, or find a result, not to repeat a fact that you just said. For example: "After this change, what does `<caller>` get for `<input>`?" or "Which test fails after a revert of `<line>`?". Give 3 or 4 options. Exactly one is right, and each other option is a mistake that a reader can really make. In the same `AskUserQuestion` call, ask "Next?" with the options "Next stop" and "Go deeper here". The user types a question of their own in the free-text option.
 
 Act on the answers:
 
-- A right pick: say in one sentence that it is right, and add the one fact that takes it one level deeper.
+- A right pick: say that it is right, and add the one fact that takes it one level deeper.
 - A wrong pick: do not give the answer yet. Show the one line of code that disagrees with the pick, with `<path>:<line>`, and ask the same question again. After a second wrong pick, explain the answer plainly with that line.
 - "I don't know": ask a smaller question about one line.
 - "Go deeper here": add one more layer to the same stop, such as an edge case, a reason from the PR body or the git log, or one more caller. Then ask again.
-- A typed question: answer it in two or three sentences that agree with the code at the PR head. Then ask "Next?" again.
+- A typed question: answer it from the code at the PR head. Then ask "Next?" again.
 - If no answer comes, as in a `claude -p` run, go on with the next stop and grade nothing.
 
 ## Step 7: Close with the impact
@@ -101,13 +101,13 @@ After the last stop:
    |---|---|---|---|
 
    "Who it reaches" names the callers and the config outside the diff from Step 3, with `<path>:<line>`, or "nothing outside the diff". "Proof" names the test that covers the change, or "no test".
-3. Ask with `AskUserQuestion` for a summary in the user's own words: "Sum it up (type it in the free-text option)" or "Skip". For a summary, say what is right and name what is missing, in one or two sentences. If no answer comes, skip it.
+3. Ask with `AskUserQuestion` for a summary in the user's own words: "Sum it up (type it in the free-text option)" or "Skip". For a summary, say what is right and name what is missing. If no answer comes, skip it.
 4. Offer the next step: `/code-reviewer:review-pr <pr-number>` runs a full review of the PR.
 
 ## Rules
 
 - Change nothing: no file, no branch, no commit. Never run `git checkout`, `git switch`, `git reset`, or `git stash`. Read the code only with `git show`, `git diff`, and `git grep` at the PR head or the merge base.
 - Every claim about the code comes from that git output, not from memory.
-- Teach in a talk, not a lecture. Write short, plain sentences. Do not print labels such as "key insight" or "TL-DR". Do not call a part hard or important. Say what it does.
+- Teach in a talk, not a lecture. Write short, plain sentences. Say what each part does, and let the reader judge how hard or important it is.
 - Use the language of the user.
 - Ask one check question at a time, and wait for the answer before the next stop.

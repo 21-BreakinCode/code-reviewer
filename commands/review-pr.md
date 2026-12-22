@@ -53,11 +53,7 @@ If either line says `no`, ask with `AskUserQuestion` before you fetch:
 
 ## Step 4: Ask user for context
 
-Use `AskUserQuestion`:
-
-> "What is this PR about? This helps focus the review on what matters. (For example, 'New feature for user authentication', 'Bugfix for login timeout on slow networks', 'Refactoring payment module to use new SDK')"
-
-Free-text. Wait for the response.
+Ask with `AskUserQuestion`: "What is this PR about? This helps focus the review on what matters." Give two or three short options drawn from the PR title and body, for example "New feature for user authentication" or "Bugfix for login timeout on slow networks". The user can type another answer in the free-text option. Wait for the answer.
 
 ## Step 5: Dispatch the orchestrator
 
