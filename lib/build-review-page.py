@@ -286,6 +286,9 @@ def diagram_errors(where, diagram):
 
 
 def arch_errors(arch):
+    """The diagrams are optional: a PR that changes no structure has none."""
+    if arch is None:
+        return []
     if not isinstance(arch, dict):
         return ['arch: write an object with "before" and "after" diagrams']
     errors = diagram_errors('arch.before', arch.get('before')) + diagram_errors('arch.after', arch.get('after'))
@@ -635,7 +638,7 @@ def resolve_ref(review, ref):
 def page_refs(page):
     claims = [claim for body in page['findings'].values() for claim in body['claims']] + page.get('done_well', [])
     claims += page.get('followup', [])
-    arch_refs = [ref for side in ('before', 'after') for ref in page['arch'][side]['refs']]
+    arch_refs = [ref for diagram in (page.get('arch') or {}).values() for ref in diagram['refs']]
     return sorted({ref for claim in claims for ref in claim['refs']} | set(arch_refs))
 
 
@@ -828,7 +831,7 @@ def finding_panel(finding, body, snippets, decision, folded, questions):
     return lines
 
 
-def method_notes(review):
+def method_notes(review, has_diagrams):
     pr, drift = review.pr, review.drift
     merge_note = (
         f'I made a test merge of the PR into the latest `{pr["target"]}` (`{drift["base"][:7]}`) with '
@@ -839,7 +842,7 @@ def method_notes(review):
     return [
         f'Every code block comes from git at the PR commit `{pr["head"][:7]}`, unless its title names another '
         'commit. A script copied the lines, so nothing was typed by hand.',
-        f'The before diagram shows the merge base `{review.merge_base[:7]}`, where the PR branch starts.',
+        *([f'The before diagram shows the merge base `{review.merge_base[:7]}`, where the PR branch starts.'] if has_diagrams else []),
         merge_note,
         'I did not run the PR code. A claim marked "read, not run" comes from reading the code only.',
     ]
@@ -888,13 +891,10 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
         lines += [*changes_panel(page, previous, snippets, answered_ids), '']
     if other_questions:
         lines += [*thread_panel(other_questions), '']
-    lines += [
-        *overview_panel(review, findings, page, verdict, skipped_ids),
-        '',
-        *arch_panel(review, 'before', page['arch']['before']),
-        '',
-        *arch_panel(review, 'after', page['arch']['after']),
-    ]
+    lines += overview_panel(review, findings, page, verdict, skipped_ids)
+    arch = page.get('arch')
+    if arch:
+        lines += ['', *arch_panel(review, 'before', arch['before']), '', *arch_panel(review, 'after', arch['after'])]
     for finding in ordered_findings:
         call = calls_this_round.get(finding['id'])
         if call == DROPPED_CALL:
@@ -907,7 +907,7 @@ def render_draft(review, findings, page, verdict, snippets, previous, round_numb
     done_well = page.get('done_well', [])
     if done_well:
         lines += ['', '## Done well', '', *[claim_line(claim) for claim in done_well], *evidence_blocks(done_well, snippets)]
-    notes = method_notes(review) + page.get('notes', [])
+    notes = method_notes(review, bool(arch)) + page.get('notes', [])
     lines += ['', '## How this review was made', '', *[f'- {one_line(note)}' for note in notes]]
     lines += [
         '',
