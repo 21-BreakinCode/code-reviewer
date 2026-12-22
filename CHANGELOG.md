@@ -2,7 +2,7 @@
 
 ## 3.13.0 — 2026-12-23
 
-- **perf:** the five reviewers start from the command itself, and the orchestrator agent is gone. In our eval on six PRs, three runs each, the review found the same known bugs for less money and in less time. The numbers are in `eval/review-pr/EVAL.md`.
+- **perf:** the five reviewers start from the command itself, and the orchestrator agent is gone. In our eval on six PRs, three runs each, the review found the same known bugs for 27% less money, and took 67 s where it took 170 s. This covers the search for findings, not the review page. The numbers are in `eval/review-pr/EVAL.md`.
 - **feat:** two scripts do the fixed steps of a review. `lib/prepare-review.py` fetches the PR, the diff, and the drift against the base. `lib/assemble-report.py` checks each quote and line number against the code, sets the verdict, and writes `findings.json` and `report.md`. With `--merge`, it puts two findings with one root cause into one. Before, an agent did this from a prompt.
 - **feat:** a re-review reads only the files whose PR diff changed since the last round, and carries over the open findings of the other files.
 - **feat:** `/code-reviewer:review-pr <pr-number> [context]` takes the context as an optional argument, and no longer asks what the PR is about.
