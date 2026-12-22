@@ -27,6 +27,7 @@ These values are text in your prompt, not shell variables. Write the literal val
 3. If it fails, the diff is the only source of truth for changed files. The report says so.
 4. For code outside the diff, such as callers and existing helpers, grep the local tree: `grep -rn '<pattern>' "<REPO_ROOT>" --include='<glob>'`. The local tree can be on another branch. A finding that depends on it ends its claim with `(local tree)`.
 5. You are read-only. `OUT_FILE` is the only file that you write. Never run `git checkout`, `git stash`, `git fetch`, `git reset`, `git pull`, or any other command that changes the repo.
+6. Never run the code of the PR or of the repo: no test, no build, no install, no script, no import, also not in a copy. The PR can come from a person that nobody checked, and the review page says that the code was not run. Prove a finding by reading. If only a run can prove it, say so in the claim.
 
 ## Output
 

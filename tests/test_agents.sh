@@ -35,6 +35,7 @@ for scope in correctness security ops tests simplicity; do
 done
 assert "contract lets a reviewer write only OUT_FILE" 'grep -qF "\`OUT_FILE\` is the only file that you write" "$CONTRACT"'
 assert "contract makes the reviewer check its quotes with the script" 'grep -qF "lib/assemble-report.py\" check" "$CONTRACT"'
+assert "contract forbids running the code of the PR" 'grep -qF "Never run the code of the PR or of the repo" "$CONTRACT"'
 assert "contract defines error output" 'grep -qF "error:" "$CONTRACT"'
 
 echo "Test: find step"
