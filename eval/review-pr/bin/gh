@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# A stand-in for gh in the review eval. It answers the read calls of a review from FAKE_GH_DIR
+# (pr.json, pr.diff, files.txt, base_sha) and refuses every other call, so no eval run reaches GitHub.
+set -euo pipefail
+dir="${FAKE_GH_DIR:?FAKE_GH_DIR is not set}"
+echo "gh $*" >> "$dir/gh-calls.log"
+
+fields="" filter="" name_only=no
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    --json) fields="${args[$((i + 1))]}" ;;
+    --jq | -q) filter="${args[$((i + 1))]}" ;;
+    --name-only) name_only=yes ;;
+  esac
+done
+
+print_json() {  # <json file>
+  if [[ -n "$filter" ]]; then jq -r "$filter" "$1"; else cat "$1"; fi
+}
+
+case "${1:-} ${2:-}" in
+  "pr diff")
+    if [[ "$name_only" == yes ]]; then cat "$dir/files.txt"; else cat "$dir/pr.diff"; fi ;;
+  "pr view")
+    selected="$(mktemp)"; trap 'rm -f "$selected"' EXIT
+    jq --arg fields "$fields" '. as $pr | $fields | split(",") | map({key: ., value: $pr[.]}) | from_entries' "$dir/pr.json" > "$selected"
+    print_json "$selected" ;;
+  "api repos/"*) jq -n --arg sha "$(cat "$dir/base_sha")" '{commit: {sha: $sha}}' | jq -r "${filter:-.}" ;;
+  "auth status") echo "Logged in to github.com account eval" ;;
+  *) echo "gh stand-in: this call is not allowed in the eval: gh $*" >&2; exit 1 ;;
+esac

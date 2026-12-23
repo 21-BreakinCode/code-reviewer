@@ -1,0 +1,11 @@
+{
+ "refs": {
+  "base": "c149ed6",
+  "head": "b6809e6"
+ },
+ "title": "Mine git and PR signals for the principles",
+ "headRefName": "signal-miners",
+ "author": "william",
+ "body": "lib/mine-git-signals.sh reads reverts, hotfixes and churn from the git log. lib/mine-pr-signals.sh reads merged PRs with gh, and marks each review comment that caused a change (`caused_change`).",
+ "context": "Two scripts that collect signals from the history of a repo"
+}

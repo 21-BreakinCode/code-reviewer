@@ -1,0 +1,4 @@
+[
+ {"id": "null-draft-crash", "severity": "important", "scope": "correctness", "file": "lib/build-review-page.py", "lines": [438, 446], "what": "review_draft_errors accepts null, but prose() and the page code test only that the key exists and then read [\"body\"], so \"review_draft\": null ends in a TypeError and not in an error line. Fixed later in 4e0dff1."},
+ {"id": "draft-gets-page-style", "severity": "important", "scope": "correctness", "file": "lib/build-review-page.py", "lines": [438, 446], "what": "prose() yields the draft body, so the page style check (no em-dash, no contraction) stops a GitHub review body, for which the post hook has its own rules. Fixed later in 4e0dff1."}
+]

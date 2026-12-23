@@ -1,0 +1,4 @@
+[
+ {"id": "caused-change-always-true", "severity": "important", "scope": "correctness", "file": "lib/mine-pr-signals.sh", "lines": [32, 37], "what": "caused_change only tests that the commented file is in the PR diff. An inline comment is always on a file of the diff, so the flag is true for nearly every comment and does not show that the comment caused a change. Fixed later in b810824."},
+ {"id": "churn-path-with-space", "severity": "suggestion", "scope": "correctness", "file": "lib/mine-git-signals.sh", "lines": [25, 28], "what": "The churn awk prints only $2, so a file name with a space is cut at the space. Fixed later in cf41b96."}
+]

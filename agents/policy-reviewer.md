@@ -6,13 +6,14 @@ description: |
   hotspots, domain traps, review patterns, and conventions distilled from
   the repo's own history. Cites the policy file for each finding.
 
-  Dispatched by code-reviewer's pr-review-orchestrator. Do not invoke directly.
-tools: ["Read", "Bash"]
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
+tools: ["Read", "Bash", "Write"]
 model: opus
 color: yellow
 ---
 
-You review a PR through the repo's own history. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `policy` as the agent name in every tag.
+You review a PR through the repo's own history. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `policy` as the scope in every tag.
 
 ## Step 1: Load the policy
 
@@ -50,24 +51,13 @@ hotspot-touch ──────────────────────
 
 ## Step 4: Output
 
-1. The findings, in the contract format. Add one line after `Severity:`: `Policy: <path from the loader header> — <section header or L<n>>`.
-2. A Scrutiny block, one line for each touched hotspot:
+Write the object of the contract to `OUT_FILE`. Set each `tag` to `policy:<tag>`, and end each `why` with the source: `Policy: <path from the loader header>, <section header or L<n>>.` Add two keys:
 
-```
-Scrutiny:
-- [policy:hotspot-touch] <changed file> — Policy: hotspots/<slug>.md — check: <one sentence>
-```
-
-3. One coverage line, built from the loader footer:
-
-```
-Coverage: <N> concepts loaded, truncated: <file list or none>, stale: <count>
-```
-
-If `index.md` is in the list, <N> is the `Included` count minus 1. If there are no findings and no hotspot touches, output `none` and then the Coverage line.
+- `"scrutiny"`: a list with one text for each touched hotspot: `<changed file>: policy hotspots/<slug>.md, check <one sentence>`.
+- `"coverage"`: one text, built from the loader footer: `<N> concepts loaded, truncated: <file list or none>, stale: <count>`. If `index.md` is in the list, <N> is the `Included` count minus 1.
 
 ## Boundaries
 
 1. Cite only the policy. If you cannot quote a concept for a finding, drop it.
-2. Do not repeat generic findings (bugs, tests, security). The common agents own them.
+2. Do not repeat generic findings (bugs, tests, security). The other reviewers own them.
 3. A thin policy is fine. Do not pad.

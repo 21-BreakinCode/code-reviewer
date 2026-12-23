@@ -10,7 +10,7 @@ set -euo pipefail
 
 REVIEWS_ROOT="$HOME/.claude/code-reviewer/reviews"
 PR_URL_PATTERN='^https?://[^/]+/([^/]+)/([^/]+)/pull/([0-9]+)$'
-FINISHED_ROUND_FILE='report.md'  # the orchestrator writes it last; a round without it stopped early
+FINISHED_ROUND_FILE='report.md'  # assemble-report.py writes it last; a round without it stopped early
 
 pr_dir_of() {  # <pr-url>
   if [[ ! "$1" =~ $PR_URL_PATTERN ]]; then

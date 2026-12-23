@@ -12,7 +12,7 @@ __FAILURES__:
     __FIX__: 'Five reviewers run at the same time: correctness, tests, security, ops, and simplicity.'
   - __NAME__: 'A finding has no evidence'
     __SEE__: 'A comment says that something is wrong but does not show where.'
-    __FIX__: 'Each finding on the page shows the real code and an inline diff. The page builder checks every claim against the pull request head.'
+    __FIX__: 'Each finding on the page shows the real code and an inline diff. A script looks up each quote in git, and the page builder checks every claim against the pull request head.'
   - __NAME__: 'The review does not know the repository'
     __SEE__: 'The same trap ships again, because a general reviewer does not know this codebase.'
     __FIX__: 'refresh-policy learns red-flags, pitfalls, and hotspots from merged history. A sixth reviewer cites them.'
@@ -47,7 +47,7 @@ __MODEL__:
   - __TITLE__: 'A policy reviewer for this repository'
     __BODY__: 'When the repository has a .review-policy/ folder, a sixth reviewer checks the diff against it and cites the policy file.'
   - __TITLE__: 'A local review page'
-    __BODY__: 'An overview, architecture diagrams before and after the pull request, one panel per finding, then the verdict. Each reply makes a new page version.'
+    __BODY__: 'An overview, architecture diagrams when the structure changes, one panel per finding, then the verdict. Each reply makes a new page version.'
 
 __PIPELINE_TITLE__: 'One review, five steps'
 __STEPS__:
@@ -62,7 +62,7 @@ __STEPS__:
   - __NAME__: 'Post'
     __BODY__: 'After your approval, Claude posts the GitHub review you chose.'
 __LOOPS__:
-  - 'New commits on the pull request: /code-reviewer:re-review checks the old findings and runs the full review again on the new head.'
+  - 'New commits on the pull request: /code-reviewer:re-review checks the old findings and reviews the files whose diff changed.'
 
 __COMMANDS_TITLE__: 'Commands'
 __COMMANDS_INTRO__: 'Review or walk through a pull request, teach the review your repository, and clean up old reviews.'

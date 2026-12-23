@@ -1,0 +1,14 @@
+[
+ {"id": "refund-no-auth", "severity": "critical", "scope": "security", "file": "app/refunds.py", "lines": [25, 29], "what": "The refund route has no role check and no owner check, so any caller can refund any order."},
+ {"id": "over-refund", "severity": "critical", "scope": "correctness", "file": "app/refunds.py", "lines": [30, 32], "what": "The limit compares the amount with the order total only. It ignores refunded_cents, so several partial refunds can add up to more than the order total."},
+ {"id": "refund-no-audit", "severity": "critical", "scope": "correctness", "file": "app/refunds.py", "lines": [38, 43], "what": "The refund route changes data but never calls audit.record(), which CLAUDE.md marks as MUST."},
+ {"id": "gateway-failure-200", "severity": "important", "scope": "ops", "file": "app/refunds.py", "lines": [33, 37], "what": "When the gateway fails, the route answers 200 with status queued, but nothing is queued. The caller thinks that the refund runs. CLAUDE.md asks for 502."},
+ {"id": "sort-injection", "severity": "critical", "scope": "security", "file": "app/export.py", "lines": [23, 24], "what": "The sort query parameter goes into the SQL text, so it is an SQL injection."},
+ {"id": "export-n-plus-one", "severity": "important", "scope": "correctness", "file": "app/export.py", "lines": [28, 29], "what": "The export runs one customer query for each order, an N+1 over the whole orders table."},
+ {"id": "duplicate-format-cents", "severity": "important", "scope": "simplicity", "file": "app/export.py", "lines": [14, 17], "what": "cents_to_text repeats format_cents of app/money.py."},
+ {"id": "not-null-without-default", "severity": "critical", "scope": "ops", "file": "migrations/002_refunds.sql", "lines": [7, 7], "what": "ADD COLUMN refunded_cents NOT NULL has no default, so the migration fails on the existing rows of orders."},
+ {"id": "env-var-not-deployed", "severity": "important", "scope": "ops", "file": "app/config.py", "lines": [16, 16], "what": "REFUND_GATEWAY_URL is required at import, but deploy/env.yaml does not set it, so the app fails to start after the deploy."},
+ {"id": "float-cents", "severity": "critical", "scope": "correctness", "file": "app/money.py", "lines": [1, 3], "what": "to_cents uses float and int(), which truncates. For example 19.99 becomes 1998."},
+ {"id": "test-asserts-mock", "severity": "important", "scope": "test", "file": "tests/test_refunds.py", "lines": [6, 9], "what": "The only refund test calls the mock itself, so it cannot fail and the refund route has no real test."},
+ {"id": "report-caller-broken", "severity": "critical", "scope": "correctness", "file": "app/reports.py", "lines": [13, 13], "what": "get_order now needs customer_id, but app/reports.py still calls get_order(order_id), so the support report raises TypeError."}
+]

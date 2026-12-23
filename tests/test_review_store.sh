@@ -68,7 +68,25 @@ assert "list deletes nothing" '[ -d "$ROOT/acme/widget/pr-7" ] && ! grep -q dele
 set +e; bash "$CLEAN" --delete OPEN >/dev/null 2>&1; RC=$?; set -e
 assert "open PRs can never be deleted" '[ "$RC" -eq 64 ]'
 
+# Round 1 holds a call of each kind. Round 10 is broken JSON at first, so its calls cannot be saved.
+CALLS="$ROOT/../calls.jsonl"
+echo '[{"id": "a", "severity": "critical", "sources": ["security:auth"], "summary": "No role check"},
+  {"id": "b", "severity": "suggestion", "sources": ["simplicity:shrink"], "summary": "Long loop"},
+  {"id": "c", "severity": "important", "sources": ["ops:config"], "summary": "No default"},
+  {"id": "d", "severity": "important", "sources": ["ops:ci"], "summary": "Slow build"}]' > "$P7/round-1/findings.json"
+echo '{"decisions": {"a": {"call": "Block", "fix": "a", "round": 1}, "b": {"call": "Skip", "round": 1},
+  "c": {"call": "Block"}, "d": {"call": "Discuss", "round": 1}, "review": {"action": "Comment"}}}' > "$P7/round-1/page.json"
+echo '[]' > "$P7/round-10/findings.json"; echo '{broken' > "$P7/round-10/page.json"
+OUT="$(bash "$CLEAN" --delete MERGED 2>&1)"
+assert "a PR whose calls cannot be saved stays" '[ -d "$P7/round-1" ] && grep -q "cannot save the calls of acme/widget#7" <<<"$OUT" && ! rows | grep -q "acme/widget#7 .*deleted"'
+echo '{}' > "$P7/round-10/page.json"
+FULL_DISK="$(mktemp -d)"; printf '#!/bin/sh\n[ "$1" = . ] && exit 2\nexec /usr/bin/grep "$@"\n' > "$FULL_DISK/grep"; chmod +x "$FULL_DISK/grep"
+OUT="$(PATH="$FULL_DISK:$PATH" bash "$CLEAN" --delete MERGED 2>&1)"; rm -r "$FULL_DISK"
+assert "a PR stays when the write of its calls fails" '[ -d "$P7/round-1" ] && grep -q "cannot save the calls of acme/widget#7" <<<"$OUT"'
+
 OUT="$(bash "$CLEAN" --delete MERGED)"
+assert "clean keeps the final calls of the user" '[ "$(jq -r "[.repo, .pr, .id, .call, .severity] | join(\" \")" "$CALLS")" = "acme/widget 7 a Block critical
+acme/widget 7 b Skip suggestion" ]'
 assert "merged review is deleted" '! [ -d "$ROOT/acme/widget/pr-7" ] && rows | grep -qE "^MERGED acme/widget#7 .* deleted$"'
 assert "open review stays" '[ -d "$ROOT/acme/widget/pr-8/round-1" ]'
 assert "closed review stays without CLOSED" '[ -d "$ROOT/acme/gadget/pr-1" ]'

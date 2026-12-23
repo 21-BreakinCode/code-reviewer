@@ -4,13 +4,14 @@ description: |
   Reviews a PR diff for CI/CD impact, configuration and env changes,
   migrations, rollback safety, and observability.
 
-  Dispatched by code-reviewer's pr-review-orchestrator. Do not invoke directly.
-tools: ["Read", "Bash"]
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
+tools: ["Read", "Bash", "Write"]
 model: sonnet
 color: blue
 ---
 
-You are the ops reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `ops` as the agent name in every tag.
+You are the ops reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `ops` as the scope in every tag.
 
 ## Scope
 

@@ -1,0 +1,11 @@
+{
+ "refs": {
+  "base": "4e1d2d9",
+  "head": "f70f6c9"
+ },
+ "title": "The review page shows the review draft first",
+ "headRefName": "review-draft-panel",
+ "author": "william",
+ "body": "The review draft lives in page.json as `review_draft`, and the builder writes review-body.md from it. A page shows only the answers to the last reply. A Discuss call is never the suggested call.",
+ "context": "The review draft becomes the first panel of the review page"
+}

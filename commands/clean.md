@@ -33,4 +33,4 @@ For "Cancel", stop.
 bash ${CLAUDE_PLUGIN_ROOT}/lib/clean-reviews.sh --delete MERGED
 ```
 
-For "Delete merged and closed", use `--delete MERGED,CLOSED`. Tell the user how many PR dirs the script deleted. Those are the lines that end with `deleted`.
+For "Delete merged and closed", use `--delete MERGED,CLOSED`. Tell the user how many PR dirs the script deleted. Those are the lines that end with `deleted`. Before each delete, the script saves the user's calls (Block, Suggest, Nit, Skip) to `~/.claude/code-reviewer/calls.jsonl`. They show which findings were worth reporting. If it prints an `error:` line for a PR, it kept the reviews of that PR. Show the line.

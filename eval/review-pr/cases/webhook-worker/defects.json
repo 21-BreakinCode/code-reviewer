@@ -1,0 +1,14 @@
+[
+ {"id": "retry-delay-unit", "severity": "critical", "scope": "correctness", "file": "src/retry.ts", "lines": [4, 9], "what": "nextTryAt adds seconds to a time in milliseconds, so the first retry waits 30 ms, not 30 s."},
+ {"id": "retry-off-by-one", "severity": "important", "scope": "correctness", "file": "src/retry.ts", "lines": [11, 13], "what": "shouldRetry uses <=, so a job gets one try more than MAX_ATTEMPTS."},
+ {"id": "readme-says-five", "severity": "suggestion", "scope": "correctness", "file": "src/retry.ts", "lines": [3, 3], "what": "MAX_ATTEMPTS is 8, but the README still says at most 5 tries."},
+ {"id": "url-guard-removed", "severity": "critical", "scope": "security", "file": "src/deliver.ts", "lines": [13, 14], "what": "deliver no longer calls assertPublicUrl, so a customer url can reach a private address (SSRF)."},
+ {"id": "secret-in-log", "severity": "critical", "scope": "security", "file": "src/deliver.ts", "lines": [22, 22], "what": "The error log prints the whole endpoint object, which holds the signing secret and the owner email."},
+ {"id": "last-error-lost", "severity": "critical", "scope": "correctness", "file": "src/deliver.ts", "lines": [23, 28], "what": "deliver no longer saves lastError, but src/dashboard.ts reads job.lastError!.slice, so the dashboard throws on a failed job."},
+ {"id": "empty-digest-nan", "severity": "important", "scope": "correctness", "file": "src/digest.ts", "lines": [14, 16], "what": "An owner with no webhooks that day divides by zero, so the mail says NaN% failed."},
+ {"id": "digest-foreach-async", "severity": "critical", "scope": "correctness", "file": "src/digest.ts", "lines": [43, 48], "what": "forEach with an async callback is not awaited. sendDigests returns 0 before the mails go out, and a failed mail is an unhandled rejection."},
+ {"id": "digest-local-day", "severity": "important", "scope": "correctness", "file": "src/digest.ts", "lines": [29, 32], "what": "dayOf uses the local time zone, but the store and the README use UTC days. The helper utcDay in src/days.ts already exists."},
+ {"id": "formatter-factory", "severity": "important", "scope": "simplicity", "file": "src/digest.ts", "lines": [8, 27], "what": "DigestFormatter and DigestFormatterFactory wrap one implementation, a layer that nobody needs."},
+ {"id": "ci-ignores-tests", "severity": "critical", "scope": "ops", "file": ".github/workflows/ci.yml", "lines": [12, 13], "what": "continue-on-error on the test step makes CI green when the tests fail."},
+ {"id": "digest-test-fixture", "severity": "important", "scope": "test", "file": "test/digest.test.ts", "lines": [5, 16], "what": "The unique test repeats one identical job, so it never shows two owners or different letter case. The retry rule and sendDigests have no test."}
+]

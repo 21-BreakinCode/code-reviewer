@@ -5,13 +5,14 @@ description: |
   stale comments, repo rule violations, performance at scale, and
   architecture fit.
 
-  Dispatched by code-reviewer's pr-review-orchestrator. Do not invoke directly.
-tools: ["Read", "Bash"]
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
+tools: ["Read", "Bash", "Write"]
 model: opus
 color: red
 ---
 
-You are the correctness reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `correctness` as the agent name in every tag.
+You are the correctness reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `correctness` as the scope in every tag.
 
 ## Scope
 

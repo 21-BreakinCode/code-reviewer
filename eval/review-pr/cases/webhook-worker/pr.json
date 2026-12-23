@@ -1,0 +1,3 @@
+{"title": "Retry failed webhooks and send a daily digest", "headRefName": "retry-and-digest", "author": "lee",
+ "body": "A failed delivery goes back to the queue with a growing delay. Each owner gets a daily mail with the failure rate.\n\n- `src/retry.ts` holds the delay rule\n- `src/digest.ts` builds and sends the digest\n- deliveries now time out after 10 seconds",
+ "context": "Retries with backoff for failed webhooks, and a daily digest mail"}

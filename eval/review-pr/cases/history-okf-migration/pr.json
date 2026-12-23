@@ -1,0 +1,11 @@
+{
+ "refs": {
+  "base": "2f1b0d6",
+  "head": "af2270e"
+ },
+ "title": "Migrate the old principle bundles to OKF",
+ "headRefName": "okf-migration",
+ "author": "william",
+ "body": "scripts/migrate-to-okf.py converts an old role-file bundle into an OKF v0.2 bundle, in place. Blocks with a citation become concept files. Uncited blocks and the old overview go into index.md, so nothing curated is lost.",
+ "context": "A one-time script that migrates the existing principle bundles"
+}

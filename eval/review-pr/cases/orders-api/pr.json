@@ -1,0 +1,3 @@
+{"title": "Add order refunds and a CSV export", "headRefName": "refunds-and-export", "author": "dana",
+ "body": "Support can refund an order, in full or in part, and export all orders as CSV.\n\n- `POST /orders/<id>/refund` sends the refund to the gateway\n- `GET /orders/export` returns a CSV\n- `get_order` now checks the owner in one place",
+ "context": "New refund endpoint and CSV export for the support team"}

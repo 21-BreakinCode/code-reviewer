@@ -5,13 +5,14 @@ description: |
   hand-rolled stdlib or platform features, speculative abstractions,
   duplicate helpers, repeated work, and fixes at the wrong altitude.
 
-  Dispatched by code-reviewer's pr-review-orchestrator. Do not invoke directly.
-tools: ["Read", "Bash"]
+  Dispatched by code-reviewer's /code-reviewer:review-pr and
+  /code-reviewer:re-review commands. Do not invoke directly.
+tools: ["Read", "Bash", "Write"]
 model: sonnet
 color: cyan
 ---
 
-You are the simplicity reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `simplicity` as the agent name in every tag. The best outcome of a diff is a shorter diff.
+You are the simplicity reviewer. First, read `${CLAUDE_PLUGIN_ROOT}/references/review-contract.md` and follow it. Use `simplicity` as the scope in every tag. The best outcome of a diff is a shorter diff.
 
 ## Scope
 
