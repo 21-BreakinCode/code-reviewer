@@ -17,6 +17,12 @@ claude plugin install code-reviewer@21-cc-plugins
 - **`/code-reviewer:review-pr`** — Multi-agent PR review with an interactive review page: five common reviewers plus an optional repo-specific policy layer
 - **`/code-reviewer:walkthrough`** — Walk through a PR step by step in the chat: a learning path, diagrams that grow one part at a time, and check questions
 
+## Where you answer a review
+
+When Plannotator is on the machine, the review opens its review window: the PR diff, with each finding as a comment on its line. The first word of a comment is the call: Block, Suggest, Nit, or Skip. Keep a comment to send it, edit its first word to change the call, or delete it to skip the finding. Write Discuss and a question to talk a finding over first. You can add your own comments on any line. Press Send Feedback, and the answers come back to the session with no paste. The review page stays one link away, with the evidence of each finding.
+
+Without Plannotator, the review ends in the review page: you answer on the page, press Reply, and paste the reply into the chat. The same page flow runs when Plannotator refuses the comments, or when you close the window with no answers. [Plannotator](https://plannotator.ai) is a separate tool, and the plugin needs version 0.29 or newer of it for the window.
+
 ## Configuration
 
 | Variable | Default | Description |
