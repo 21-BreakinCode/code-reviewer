@@ -137,6 +137,7 @@ assert "answer step picks the place by the plannotator command" 'grep -qxF "comm
 assert "answer step runs the window script in the background, for up to two hours" 'grep -qF "lib/plannotator-review.py open \"<REVIEW_DIR>\"" "$AS" && grep -qF "run_in_background: true" "$AS" && grep -qF "timeout: 7200000" "$AS"'
 assert "answer step records no call without an answers file" 'grep -qF "Never record a call that the answers file does not hold" "$AS"'
 assert "answer step uses the review page when the window fails" 'grep -qx "## Use the review page" "$AS" && grep -qF "DECISION=dismissed" "$AS" && grep -qF "An \`error:\` line" "$AS"'
+assert "answer step has a row for an end with no decision" 'grep -qF "Any other end" "$AS"'
 assert "answer step does not ask for an install" 'grep -qF "Do not ask the user to install Plannotator" "$AS"'
 for command in review-pr re-review; do
   assert "$command runs the answer step" 'grep -qF "references/answer-step.md" "$ROOT/commands/$command.md"'

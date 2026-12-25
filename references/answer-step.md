@@ -43,6 +43,7 @@ Read the output of the command.
 | `DECISION=dismissed` | The user closed the window with no answers. | Record no call. "Use the review page". |
 | `DECISION=approved` | The user approved in the window and sent no comment. | Record no call. Ask the user in the chat what the approval means for the findings. |
 | An `error:` line | Plannotator did not start, or it refused the comments. | Tell the user the line. "Use the review page". |
+| Any other end | The command ended with no decision, for example at the two hour limit. | Record no call. Tell the user what the command printed. "Use the review page". |
 
 Never record a call that the answers file does not hold.
 

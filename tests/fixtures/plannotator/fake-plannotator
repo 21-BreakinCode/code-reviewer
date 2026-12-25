@@ -10,7 +10,8 @@ Environment:
   FAKE_PLANNOTATOR_ACTIONS  a JSON file, or a list of files for the starts in order, split by ":".
                             Each file holds a list of actions:
                             {"id": "<finding id>", "do": "delete"}, {"id": ..., "do": "call", "word": "Nit"},
-                            {"id": ..., "do": "strip-call"}. An action with "text" adds that text to the comment.
+                            {"id": ..., "do": "strip-call"}, {"id": ..., "do": "replace", "new": "<the whole new text>"}.
+                            An action with "text" adds that text to the comment.
                             {"comment": "<text>", "file": "<path>"}. A finding with no action is kept.
   FAKE_PLANNOTATOR_LOG      a folder. Start <n> writes the received comments to <folder>/start-<n>.json
   FAKE_PLANNOTATOR_DELAY    seconds to wait before the record is printed
@@ -70,6 +71,8 @@ def apply_actions(comments, actions):
             text = re.sub(r'^\*\*\w+\*\*', f'**{action["word"]}**', text)
         elif action.get('do') == 'strip-call':
             text = re.sub(r'^\*\*\w+\*\* ', '', text)
+        elif action.get('do') == 'replace':
+            text = action['new']
         if action.get('text'):
             text = f'{text}\n\n{action["text"]}'
         kept.append({**comment, 'text': text})

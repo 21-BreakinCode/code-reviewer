@@ -87,7 +87,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 record = json.loads(open(sys.argv[2]).read())
 sent = {finding['id']: '' for finding in json.loads(open(sys.argv[3]).read())}
-print(json.dumps(module.read_answers(record['message'], sent)))
+print(json.dumps(module.read_answers(record['message'], sent, {})))
 PY
 )"
 set -e
@@ -99,6 +99,53 @@ assert "the deleted finding is removed" '[ "$(jq -c .removed <<<"$REAL")" = "[\"
 assert "the comment of the user is in the comments" 'jq -r .comments <<<"$REAL" | grep -qF "My own comment: should legacy_total go away in this PR?"'
 assert "the deleted line is on the old side" 'jq -r .comments <<<"$REAL" | grep -qx "### Line 12 (old)"'
 assert "the closing text is not in the comments" '! jq -r .comments <<<"$REAL" | grep -qF "Treat the findings above"'
+
+echo "Test: how the answers find their finding"
+module_json() {  # <python body that prints JSON>: runs it with the script loaded as the module `m`
+  python3 -B - "$SCRIPT" <<PY
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location('plannotator_review', sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+$1
+PY
+}
+answers_of() {  # <message as a python string literal> [places as a python dict literal]
+  module_json "print(json.dumps(m.read_answers($1, {'a': '', 'b': '', 'c': ''}, ${2:-{\}})))"
+}
+OUT="$(answers_of '"# Code Review Feedback\n\n## f.py\n\n### Line 5 (new)\n**Discuss** should this be a Nit [a] t\n\n### Line 9 (new)\nDiscuss why is this wrong? [b] t"')"
+assert "the call is the first word of the comment, also with a question before the id" '[ "$(jq -c .kept <<<"$OUT")" = "{\"a\":\"Discuss\",\"b\":\"Discuss\"}" ]'
+OUT="$(answers_of '"# Code Review Feedback\n\n## f.py\n\n### Line 5 (new)\n**Block** [b] same cause as [a]\n\nSee also [c] below."')"
+assert "an id that another comment names does not keep a deleted finding" '[ "$(jq -c .kept <<<"$OUT")" = "{\"b\":\"Block\"}" ] && [ "$(jq -c .removed <<<"$OUT")" = "[\"a\",\"c\"]" ]'
+OUT="$(answers_of '"# Code Review Feedback\n\n## f.py\n\n### Line 7 (new)\nDiscuss why?"' "{'c': {'scope': 'line', 'filePath': 'f.py', 'lineStart': 7, 'lineEnd': 7, 'side': 'new'}}")"
+assert "a comment with no id is its finding by its file and line, and the finding stays open" '[ "$(jq -c .kept <<<"$OUT")" = "{\"c\":\"Discuss\"}" ] && [ "$(jq -c .removed <<<"$OUT")" = "[\"a\",\"b\"]" ]'
+OUT="$(answers_of '"# Code Review Feedback\n\n## Global comments\n\n**Review of PR 7** [review]\n\nHow to answer\n\n**Nit** [a] a top note finding\n\nIts reason.\n\n## f.py\n\n### File Comment\n**Suggest** [b] a file finding"')"
+assert "the answers find a top note finding and a file finding" '[ "$(jq -c .kept <<<"$OUT")" = "{\"a\":\"Nit\",\"b\":\"Suggest\"}" ]'
+OUT="$(answers_of '"# Code Review Feedback\n\n## Global comments\n\n**Block** [b] a top note finding\n\nNit: the same cause as [a]"')"
+assert "a top note line that only names an id gives that finding no call" '[ "$(jq -c .kept <<<"$OUT")" = "{\"b\":\"Block\",\"a\":null}" ]'
+assert "the top note tells the user to keep the id" 'grep -qF "Keep the id in brackets" <<<"$NOTE"'
+
+echo "Test: the lines of a diff"
+place_of() {  # <diff as a python string literal> <finding as a python dict literal>
+  module_json "print(json.dumps(m.place($2, m.index_diff($1.splitlines()))))" | jq -r '[.scope, .filePath // "", (.lineStart // "" | tostring), .side // ""] | join(" ")'
+}
+assert "a finding in a deleted file is on the old side" \
+  '[ "$(place_of "\"diff --git a/old.py b/old.py\ndeleted file mode 100644\n--- a/old.py\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-def f():\n-    return 1\"" "{\"file\": \"old.py\", \"line\": 1, \"evidence\": \"-def f():\"}")" = "line old.py 1 old" ]'
+assert "the same deleted text in two places: the comment goes to the place of the finding" \
+  '[ "$(place_of "\"diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1,4 +1,3 @@\n def a():\n-    return None\n     pass\n x = 1\n@@ -38,4 +37,3 @@\n def b():\n     pass\n-    return None\n y = 2\"" "{\"file\": \"m.py\", \"line\": 40, \"evidence\": \"-    return None\"}")" = "line m.py 40 old" ]'
+assert "an added line that starts with ++ is a line of code, not a file header" \
+  '[ "$(place_of "\"diff --git a/c.c b/c.c\n--- a/c.c\n+++ b/c.c\n@@ -1,3 +1,4 @@\n int f(int i) {\n+++ i;\n   return i;\n }\"" "{\"file\": \"c.c\", \"line\": 3, \"evidence\": \"  return i;\"}")" = "line c.c 3 new" ]'
+
+echo "Test: a whole comment that the user wrote again"
+new_round
+cat > "$T/rewrite.json" <<'JSON'
+[{"id": "total-skips-empty-list", "do": "replace", "new": "Discuss is this really a problem?"},
+ {"id": "removed-sum-still-needed", "do": "replace", "new": "**Discuss** should this be a Nit [removed-sum-still-needed] The PR deletes the return line"}]
+JSON
+FAKE_PLANNOTATOR_ACTIONS="$T/rewrite.json" open_window
+ANSWERS="$ROUND/replies/plannotator-1.json"
+assert "a line comment with no id stays open and is not removed" '[ "$(jq -r ".kept[\"total-skips-empty-list\"]" "$ANSWERS")" = "Discuss" ] && [ "$(jq -c .removed "$ANSWERS")" = "[]" ]'
+assert "a question before the id keeps the call word Discuss" '[ "$(jq -r ".kept[\"removed-sum-still-needed\"]" "$ANSWERS")" = "Discuss" ]'
 
 echo "Test: a second window"
 FAKE_PLANNOTATOR_ACTIONS="$T/actions.json" open_window --only mean-divides-by-zero
