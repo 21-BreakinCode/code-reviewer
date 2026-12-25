@@ -1,0 +1,22 @@
+diff --git a/app.py b/app.py
+index 1b6f50c..9ac3196 100644
+--- a/app.py
++++ b/app.py
+@@ -1,15 +1,14 @@
+-def old_helper(value):
++def helper(value):
+     return value * 2  # twice
+ 
+ 
+ def total(values):
+-    return sum(old_helper(v) for v in values)
++    return sum(helper(v) for v in values)
+ 
+ 
+ def legacy_total(values):
+     if not values:
+         return 0
+-    return sum(values)
+ 
+ 
+ def plain_sum(values):
