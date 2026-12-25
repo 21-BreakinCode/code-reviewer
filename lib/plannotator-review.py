@@ -16,10 +16,12 @@ refused the comments. Each prints one "error: ..." line.
 
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -38,6 +40,9 @@ READY_LINE = re.compile(r'session ready: (http://\S+)')
 HUNK_HEADER = re.compile(r'^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@')
 CLOSING_TEXT_GAP = '\n\n\n\n'
 EXIT_BAD_INPUT, EXIT_NOT_STARTED, EXIT_REFUSED = 1, 2, 3
+# Plannotator 0.29 shows a line comment in the diff only when the comment arrives after the page loaded.
+# A comment that is there before the page loads shows only in the comments panel. So the script waits.
+PAGE_LOAD_WAIT_SECONDS = float(os.environ.get('CODE_REVIEWER_PLANNOTATOR_WAIT', '4'))
 HOW_TO_ANSWER = '\n'.join([
     'How to answer:',
     '- Keep a comment to send it to the author. Its first word is the call: Block, Suggest, Nit, or Skip.',
@@ -45,6 +50,7 @@ HOW_TO_ANSWER = '\n'.join([
     '- Delete a comment to skip the finding.',
     '- Add your own comments on any line.',
     '- Press Send Feedback when you are done.',
+    '- The comments panel at the top right lists every comment.',
 ])
 
 
@@ -233,6 +239,7 @@ def run_window(review, comments):
         for line in window.stdout:
             ready = READY_LINE.search(line)
             if ready and not sent_comments:
+                time.sleep(PAGE_LOAD_WAIT_SECONDS)
                 send_comments(ready.group(1).rstrip('/'), comments)
                 sent_comments = True
                 print(f'WINDOW={ready.group(1)}', flush=True)

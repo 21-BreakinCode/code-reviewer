@@ -17,7 +17,7 @@ new_round() {  # sets ROUND to a fresh copy of the sample round, and LOG to an e
   LOG="$(mktemp -d "$T/log.XXXXXX")"
 }
 open_window() {  # [arguments of open...] ; sets OUT and RC
-  set +e; OUT="$(PATH="$STAND_IN_PATH" FAKE_PLANNOTATOR_LOG="$LOG" python3 "$SCRIPT" open "$ROUND" "$@" 2>&1)"; RC=$?; set -e
+  set +e; OUT="$(PATH="$STAND_IN_PATH" FAKE_PLANNOTATOR_LOG="$LOG" CODE_REVIEWER_PLANNOTATOR_WAIT=0 python3 "$SCRIPT" open "$ROUND" "$@" 2>&1)"; RC=$?; set -e
 }
 comment_of() { jq -c --arg id "[$2]" '.[] | select(.text | contains($id))' "$1"; }  # <comments file> <finding id>
 
@@ -78,22 +78,26 @@ assert "the closing text of Plannotator is not in the comments" '! jq -r .commen
 assert "the sent text of each finding is stored" '[ "$(jq ".sent | length" "$ANSWERS")" -eq 5 ]'
 
 echo "Test: the record of the real Plannotator"
+# real-record.json is what Plannotator 0.29.23 printed after one new call word, one delete, and one new comment.
 set +e
-REAL="$(python3 - "$SCRIPT" "$FX/real-record.json" <<'PY'
+REAL="$(python3 - "$SCRIPT" "$FX/real-record.json" "$FX/round-2/findings.json" <<'PY'
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location('plannotator_review', sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 record = json.loads(open(sys.argv[2]).read())
-sent = {finding_id: '' for finding_id in ('finding-keep', 'finding-edit', 'finding-delete')}
+sent = {finding['id']: '' for finding in json.loads(open(sys.argv[3]).read())}
 print(json.dumps(module.read_answers(record['message'], sent)))
 PY
 )"
 set -e
-assert "the kept finding has the call Block" '[ "$(jq -r ".kept[\"finding-keep\"]" <<<"$REAL")" = "Block" ]'
-assert "the edited finding has the call Nit" '[ "$(jq -r ".kept[\"finding-edit\"]" <<<"$REAL")" = "Nit" ]'
-assert "the deleted finding is removed" '[ "$(jq -c .removed <<<"$REAL")" = "[\"finding-delete\"]" ]'
-assert "the comment of the user is in the comments" 'jq -r .comments <<<"$REAL" | grep -qF "My own comment: why is this file so long?"'
+assert "the finding with the new call word has the call Nit" '[ "$(jq -r ".kept[\"removed-sum-still-needed\"]" <<<"$REAL")" = "Nit" ]'
+assert "the kept top note finding has the call Block" '[ "$(jq -r ".kept[\"caller-uses-removed-helper\"]" <<<"$REAL")" = "Block" ]'
+assert "the kept file comment has the call Suggest" '[ "$(jq -r ".kept[\"mean-divides-by-zero\"]" <<<"$REAL")" = "Suggest" ]'
+assert "the kept Skip has the call Skip" '[ "$(jq -r ".kept[\"helper-name-is-vague\"]" <<<"$REAL")" = "Skip" ]'
+assert "the deleted finding is removed" '[ "$(jq -c .removed <<<"$REAL")" = "[\"total-skips-empty-list\"]" ]'
+assert "the comment of the user is in the comments" 'jq -r .comments <<<"$REAL" | grep -qF "My own comment: should legacy_total go away in this PR?"'
+assert "the deleted line is on the old side" 'jq -r .comments <<<"$REAL" | grep -qx "### Line 12 (old)"'
 assert "the closing text is not in the comments" '! jq -r .comments <<<"$REAL" | grep -qF "Treat the findings above"'
 
 echo "Test: a second window"
