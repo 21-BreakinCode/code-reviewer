@@ -80,7 +80,7 @@ assert "the sent text of each finding is stored" '[ "$(jq ".sent | length" "$ANS
 echo "Test: the record of the real Plannotator"
 # real-record.json is what Plannotator 0.29.23 printed after one new call word, one delete, and one new comment.
 set +e
-REAL="$(python3 - "$SCRIPT" "$FX/real-record.json" "$FX/round-2/findings.json" <<'PY'
+REAL="$(python3 -B - "$SCRIPT" "$FX/real-record.json" "$FX/round-2/findings.json" <<'PY'
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location('plannotator_review', sys.argv[1])
 module = importlib.util.module_from_spec(spec)
