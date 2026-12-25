@@ -71,6 +71,8 @@ Show the user the verdict, the finding lines, and the summary line of `followup-
 
 Run Step 6 of `review-pr.md`, with `PRIOR_DIR=<path>` in the prompt of the page builder. The page shows "What changed since the last review" at the top: each earlier finding with its status and evidence, and the new findings. The earlier answers of the user are suggested again for each finding that has the same id.
 
+Step 6 also runs the answer step, `${CLAUDE_PLUGIN_ROOT}/references/answer-step.md`. With Plannotator on this machine, the user answers in its review window, and its top note counts the fixed and the open findings of the last round. In every other case, the user answers on the page.
+
 ## Step 8: The reply loop
 
-When the user pastes a reply from the page, read `${CLAUDE_PLUGIN_ROOT}/references/reply-loop.md` and follow it with the review that the reply title names.
+When the user pastes a reply from the page, read `${CLAUDE_PLUGIN_ROOT}/references/reply-loop.md` and follow it with the review that the reply title names. The answers from the Plannotator review window go through the same file.

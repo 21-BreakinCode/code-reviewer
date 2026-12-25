@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.14.0 — 2026-12-25
+
+- **feat:** with Plannotator on the machine, `/code-reviewer:review-pr` and `/code-reviewer:re-review` open its review window. Each finding is a comment on its line of the PR diff. You keep, edit, or delete each comment, add your own, and press Send Feedback. The answers come back to the session with no paste. `lib/plannotator-review.py` runs the window, and `references/answer-step.md` holds the steps.
+- **feat:** a finding on a deleted line sits on the old side of the diff. A finding outside the changed lines is a comment on its file. A finding in a file that the diff does not have is a note on the whole review.
+- **feat:** the review page stays as the evidence view. Without Plannotator, after a refusal, or after a closed window, the review ends in the page and the pasted reply, as before.
+- **test:** `tests/test_plannotator_review.sh` runs the script against a stand-in and against a record of the real Plannotator 0.29.23.
+- **docs:** the README says where you answer a review.
+
 ## 3.13.0 — 2026-12-23
 
 - **perf:** the five reviewers start from the command itself, and the orchestrator agent is gone. In our eval on six PRs, three runs each, the review found the same known bugs for 27% less money. On three of those PRs, on a quiet machine, it took 67 s where one run of 3.12.1 took 170 s. This covers the search for findings, not the review page. The numbers are in `eval/review-pr/EVAL.md`.

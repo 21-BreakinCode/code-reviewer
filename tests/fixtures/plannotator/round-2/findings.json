@@ -1,0 +1,62 @@
+[
+  {
+    "id": "removed-sum-still-needed",
+    "severity": "critical",
+    "sources": ["correctness:logic"],
+    "file": "app.py",
+    "line": 15,
+    "summary": "legacy_total returns None for a list with values",
+    "evidence": "-    return sum(values)",
+    "refs": ["diff app.py \"return sum(values)\""],
+    "why": "Callers add the result to a number, so None raises TypeError.",
+    "fix": "Keep the return line."
+  },
+  {
+    "id": "total-skips-empty-list",
+    "severity": "important",
+    "sources": ["correctness:edge-case"],
+    "file": "app.py",
+    "line": 6,
+    "summary": "total has no test for an empty list",
+    "evidence": "    return sum(helper(v) for v in values)",
+    "refs": ["code app.py:5-6"],
+    "why": "mean divides by the length, so an empty list is the first input that breaks.",
+    "fix": "Add a test for total([])."
+  },
+  {
+    "id": "caller-uses-removed-helper",
+    "severity": "important",
+    "sources": ["correctness:merge-drift"],
+    "file": "caller.py",
+    "line": 1,
+    "summary": "caller.py on main still calls old_helper, which the PR removes",
+    "evidence": "from app import old_helper",
+    "refs": ["grep -w old_helper @merged"],
+    "why": "The merge has no conflict, but caller.py fails when it starts.",
+    "fix": "Rename the call in caller.py."
+  },
+  {
+    "id": "mean-divides-by-zero",
+    "severity": "suggestion",
+    "sources": ["correctness:edge-case"],
+    "file": "app.py",
+    "line": 35,
+    "summary": "mean divides by zero for an empty list",
+    "evidence": "    return total(values) / len(values)",
+    "refs": ["code app.py:34-35"],
+    "why": "report calls mean for every input, so one empty list stops the report.",
+    "fix": "Return 0 for an empty list."
+  },
+  {
+    "id": "helper-name-is-vague",
+    "severity": "suggestion",
+    "sources": ["simplicity:naming"],
+    "file": "app.py",
+    "line": 1,
+    "summary": "helper does not say what it does",
+    "evidence": "def helper(value):",
+    "refs": ["code app.py:1-2"],
+    "why": "The next reader must open the function to learn that it doubles.",
+    "fix": "Name it double."
+  }
+]

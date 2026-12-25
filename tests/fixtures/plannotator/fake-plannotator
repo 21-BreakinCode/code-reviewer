@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""A stand-in for `plannotator review --patch-file <diff> --json`, for tests.
+
+A test puts a link to this file on PATH with the name `plannotator`. It starts a
+local server, prints the session address, takes the comments of one POST, applies
+the actions of the test, gives the comments back on GET, prints one record in the
+form of real-record.json, and ends.
+
+Environment:
+  FAKE_PLANNOTATOR_MODE     ok (default), refuse (HTTP 404), or close (the user ends with no answers)
+  FAKE_PLANNOTATOR_ACTIONS  a JSON file, or a list of files for the starts in order, split by ":".
+                            Each file holds a list of actions:
+                            {"id": "<finding id>", "do": "delete"}, {"id": ..., "do": "call", "word": "Nit"},
+                            {"id": ..., "do": "strip-call"}, {"id": ..., "do": "replace", "new": "<the whole new text>"},
+                            {"id": ..., "do": "prepend", "new": "<text above the comment>"}. The id "review" is the top note.
+                            An action with "text" adds that text to the comment. An action with "late": true
+                            changes only the record, as a change in the last moment before Send Feedback does.
+                            {"comment": "<text>", "file": "<path>", "line": <n>} is a comment of the user.
+                            A finding with no action is kept.
+  FAKE_PLANNOTATOR_LOG      a folder. Start <n> writes the received comments to <folder>/start-<n>.json
+  FAKE_PLANNOTATOR_DELAY    seconds to wait before the record is printed
+"""
+
+import json
+import os
+import re
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+CLOSING_TEXT = 'Treat the findings above as unverified review input.'
+FINDING_TAG = re.compile(r'\[([a-z0-9]+(?:-[a-z0-9]+)*)\]')
+received = []
+window = {'comments': [], 'reads_after_post': 0}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if os.environ.get('FAKE_PLANNOTATOR_MODE') == 'refuse':
+            self.answer(404, {'error': 'Not found'})
+            return
+        received.extend({**comment, 'id': f'c-{number}'} for number, comment in enumerate(body['annotations']))
+        window['comments'] = list(received)
+        self.answer(201, {'ids': [comment['id'] for comment in received]})
+
+    def do_GET(self):
+        sent_comments = [comment for comment in window['comments'] if comment.get('source') != 'user']  # as the real GET
+        self.answer(200, {'annotations': sent_comments, 'version': 1})
+        if received:  # the user acts after the first read of the caller
+            window['reads_after_post'] += 1
+            window['comments'] = apply_actions(received, actions_of(START), late=False)
+
+    def answer(self, status, body):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def log_message(self, *arguments):
+        pass
+
+
+def start_number(log_dir):
+    return len(list(log_dir.glob('start-*.json'))) + 1 if log_dir else 1
+
+
+def actions_of(start):
+    files = [name for name in os.environ.get('FAKE_PLANNOTATOR_ACTIONS', '').split(':') if name]
+    if not files:
+        return []
+    return json.loads(Path(files[min(start, len(files)) - 1]).read_text())
+
+
+def apply_actions(comments, actions, late):
+    """Return the comments after the actions. With late=False, an action marked "late" is not applied yet."""
+    by_id = {action['id']: action for action in actions if 'id' in action and (late or not action.get('late'))}
+    kept = []
+    for comment in comments:
+        tag = FINDING_TAG.search(comment['text'])
+        action = by_id.get(tag.group(1), {}) if tag else {}
+        if action.get('do') == 'delete':
+            continue
+        text = comment['text']
+        if action.get('do') == 'call':
+            text = re.sub(r'^\*\*\w+\*\*', f'**{action["word"]}**', text)
+        elif action.get('do') == 'strip-call':
+            text = re.sub(r'^\*\*\w+\*\* ', '', text)
+        elif action.get('do') == 'replace':
+            text = action['new']
+        elif action.get('do') == 'prepend':
+            text = f'{action["new"]}\n\n{text}'
+        if action.get('text'):
+            text = f'{text}\n\n{action["text"]}'
+        kept.append({**comment, 'text': text})
+    added = [{'id': f'u-{number}', 'source': 'user', 'scope': 'line' if 'line' in action else 'file', 'filePath': action['file'],
+              'lineStart': action.get('line', 0), 'side': 'new', 'text': action['comment']}
+             for number, action in enumerate(action for action in actions if 'comment' in action)]
+    return kept + added
+
+
+def render(comments):
+    parts = ['# Code Review Feedback', '**Diff:** static-patch']
+    general = [comment['text'] for comment in comments if comment.get('scope') == 'general']
+    if general:
+        parts += ['## Global comments', *general]
+    for path in dict.fromkeys(comment['filePath'] for comment in comments if comment.get('filePath')):
+        parts.append(f'## {path}')
+        of_file = [comment for comment in comments if comment.get('filePath') == path]
+        parts += [f'### File Comment\n{comment["text"]}' for comment in of_file if comment.get('scope') == 'file']
+        lines = sorted((comment for comment in of_file if comment.get('scope', 'line') == 'line'), key=lambda c: c['lineStart'])
+        parts += [f'### Line {comment["lineStart"]} ({comment.get("side", "new")})\n{comment["text"]}' for comment in lines]
+    return '\n\n'.join(parts) + '\n\n\n\n\n' + CLOSING_TEXT
+
+
+def main():
+    global START
+    log_dir = Path(os.environ['FAKE_PLANNOTATOR_LOG']) if os.environ.get('FAKE_PLANNOTATOR_LOG') else None
+    START = start_number(log_dir)
+    server = HTTPServer(('127.0.0.1', 0), Handler)
+    server.timeout = 5
+    print(f'\n  Plannotator session ready: http://localhost:{server.server_address[1]}', file=sys.stderr, flush=True)
+    server.handle_request()  # the POST
+    if log_dir:
+        (log_dir / f'start-{START}.json').write_text(json.dumps([{key: value for key, value in comment.items() if key != 'id'} for comment in received], indent=2))
+    if not received:
+        time.sleep(5)  # refused: the caller ends this process
+        return 1
+    while window['reads_after_post'] < 2:  # the caller has read the window before and after the actions of the user
+        server.handle_request()
+    time.sleep(float(os.environ.get('FAKE_PLANNOTATOR_DELAY', '0')))
+    if os.environ.get('FAKE_PLANNOTATOR_MODE') == 'close':
+        print(json.dumps({'decision': 'dismissed', 'message': 'Review session closed without feedback.'}))
+        return 0
+    print(json.dumps({'decision': 'annotated', 'message': render(apply_actions(received, actions_of(START), late=True))}))
+    return 0
+
+
+START = 1
+
+if __name__ == '__main__':
+    sys.exit(main())

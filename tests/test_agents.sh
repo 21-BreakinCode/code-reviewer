@@ -130,4 +130,27 @@ assert "bundled font license ships" 'grep -q "SIL OPEN FONT LICENSE" "$ROOT/lib/
 echo "Test: no cross-plugin references (plugin-rules §2)"
 assert "no pr-review-toolkit outside CHANGELOG" '! grep -rn "pr-review-toolkit" "$ROOT" --include=*.md --include=*.sh --include=*.json | grep -v CHANGELOG.md | grep -q .'
 
+echo "Test: answer step"
+AS="$ROOT/references/answer-step.md"
+RP="$ROOT/commands/review-pr.md"
+assert "answer step picks the place by the plannotator command" 'grep -qxF "command -v plannotator" "$AS"'
+assert "answer step runs the window script in the background, for up to two hours" 'grep -qF "lib/plannotator-review.py open \"<REVIEW_DIR>\"" "$AS" && grep -qF "run_in_background: true" "$AS" && grep -qF "timeout: 7200000" "$AS"'
+assert "answer step records no call without an answers file" 'grep -qF "Never record a call that the answers file does not hold" "$AS"'
+assert "answer step uses the review page when the window fails" 'grep -qx "## Use the review page" "$AS" && grep -qF "DECISION=dismissed" "$AS" && grep -qF "An \`error:\` line" "$AS"'
+assert "answer step has a row for an end with no decision" 'grep -qF "Any other end" "$AS"'
+assert "answer step does not ask for an install" 'grep -qF "Do not ask the user to install Plannotator" "$AS"'
+for command in review-pr re-review; do
+  assert "$command runs the answer step" 'grep -qF "references/answer-step.md" "$ROOT/commands/$command.md"'
+done
+assert "review-pr keeps Step 2 and Step 3 under their numbers, for the walkthrough" 'grep -qx "## Step 2: Fetch PR metadata" "$RP" && grep -qx "## Step 3: Find the latest base" "$RP"'
+assert "reply loop reads a reply from Plannotator" 'grep -qx "## A reply from Plannotator" "$ROOT/references/reply-loop.md" && grep -qF "replies/plannotator-<n>.json" "$ROOT/references/reply-loop.md"'
+assert "reply loop opens the window again with only the open findings" 'grep -qF -- "--only <finding id>" "$ROOT/references/reply-loop.md"'
+
+echo "Test: README and version"
+README="$ROOT/README.md"
+assert "README says when the window opens" 'grep -qF "When Plannotator is on the machine, the review opens its review window" "$README"'
+assert "README says how to answer in the window" 'grep -qF "Keep a comment to send it, edit its first word to change the call, or delete it to skip the finding" "$README"'
+assert "README says when the page flow runs" 'grep -qF "Without Plannotator, the review ends in the review page" "$README"'
+assert "the version file and the top of the changelog have the same version" '[ "$(jq -r .version "$ROOT/.claude-plugin/plugin.json")" = "$(grep -m1 "^## [0-9]" "$ROOT/CHANGELOG.md" | sed -E "s/^## ([0-9.]+).*/\\1/")" ]'
+
 finish

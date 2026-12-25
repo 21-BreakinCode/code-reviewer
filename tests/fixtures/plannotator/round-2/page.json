@@ -1,0 +1,54 @@
+{
+  "headline": "The PR renames the doubling helper.",
+  "version": 1,
+  "findings": {
+    "removed-sum-still-needed": {
+      "title": "The PR deletes the return line of legacy_total",
+      "points": [
+        {"label": "What happens", "text": "`legacy_total` returns `None` for a list with values."},
+        {"label": "Why it matters", "text": "Callers add the result to a number, so `None` raises `TypeError`."}
+      ],
+      "fixes": [
+        {"id": "a", "label": "Keep the return line."},
+        {"id": "b", "label": "Delete legacy_total and its callers."}
+      ]
+    },
+    "total-skips-empty-list": {
+      "title": "No test covers an empty list",
+      "points": [
+        {"label": "What happens", "text": "`total` has no test for `[]`."},
+        {"label": "Why it matters", "text": "`mean` divides by the length, so an empty list is the first input that breaks."}
+      ],
+      "fixes": [{"id": "a", "label": "Add a test for total([])."}]
+    },
+    "caller-uses-removed-helper": {
+      "title": "New code on main still calls the old helper",
+      "points": [
+        {"label": "What happens", "text": "`caller.py` on `main` calls `old_helper`. The PR removes it."},
+        {"label": "Why it matters", "text": "The merge has no conflict, but `caller.py` fails when it starts."}
+      ],
+      "fixes": [{"id": "a", "label": "Rename the call in caller.py.", "detail": "Do it in the merge commit."}]
+    },
+    "mean-divides-by-zero": {
+      "title": "mean fails for an empty list",
+      "points": [
+        {"label": "What happens", "text": "`mean` divides by zero for `[]`."},
+        {"label": "Why it matters", "text": "`report` calls `mean` for every input, so one empty list stops the report."}
+      ],
+      "fixes": [{"id": "a", "label": "Return 0 for an empty list."}]
+    },
+    "helper-name-is-vague": {
+      "title": "The name helper does not say what it does",
+      "points": [
+        {"label": "What happens", "text": "The PR names the function `helper`."},
+        {"label": "Why it matters", "text": "The next reader must open the function to learn that it doubles."}
+      ],
+      "fixes": [{"id": "a", "label": "Name it double."}]
+    }
+  },
+  "followup": [
+    {"id": "old-helper-has-no-doc", "title": "old_helper has no doc", "status": "fixed", "text": "The PR removes it.", "refs": []},
+    {"id": "helper-name-is-vague", "title": "The name does not say what it does", "status": "open", "text": "The new name is also vague.", "refs": []}
+  ],
+  "decisions": {"helper-name-is-vague": {"call": "Skip"}}
+}
