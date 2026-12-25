@@ -215,25 +215,36 @@ def call_word(text):
     return word.group(1) if word and word.group(1) in CALL_WORDS else None
 
 
-def read_answers(message, comment_ids, last_texts):
-    """Return the call word of each kept finding, the removed ids, and the comments without the closing text of Plannotator.
+def record_holds(comments, text, scope):
+    """Say whether the record holds this text as one whole comment, with no other text above it.
 
-    comment_ids maps each finding id to the id that Plannotator gave its comment. last_texts maps each comment id
-    that was still in the window at the last read to its text. A comment that is gone is a deleted finding. The
-    call word is the first word of the last text. When the record does not hold that text, the user changed the
-    comment after the last read, so the finding gets no call.
+    A line comment and a file comment stand right under their heading. A top note has no heading of its own,
+    so text that the user adds above it in the last moment is not seen.
+    """
+    before = r'(?:\A|\n\n)' if scope == 'general' else r'^### [^\n]*\n'
+    return re.search(before + re.escape(text.strip()) + r'(?:\n\n|\Z)', comments, re.MULTILINE) is not None
+
+
+def read_answers(message, comment_ids, last_texts):
+    """Return the call word and the last text of each kept finding, the removed ids, and the comments without the closing text of Plannotator.
+
+    comment_ids maps each finding id to the id that Plannotator gave its comment and to the scope of that comment.
+    last_texts maps each comment id that was still in the window at the last read to its text. A comment that is
+    gone is a deleted finding. The call word is the first word of the last text. When the record does not hold
+    that text as one whole comment, the user changed the comment after the last read, so the finding gets no call.
     """
     last_heading = max(message.rfind('\n## '), message.rfind('\n### '))
     closing_at = message.find(CLOSING_TEXT_GAP, max(last_heading, 0))
     comments = (message[:closing_at] if closing_at != -1 else message).rstrip()
-    kept, removed = {}, []
-    for finding_id, comment_id in comment_ids.items():
-        text = last_texts.get(comment_id)
+    kept, texts, removed = {}, {}, []
+    for finding_id, comment in comment_ids.items():
+        text = last_texts.get(comment['id'])
         if text is None:
             removed.append(finding_id)
-        else:
-            kept[finding_id] = call_word(text) if text.strip() in comments else None
-    return {'kept': kept, 'removed': removed, 'comments': comments}
+            continue
+        texts[finding_id] = text
+        kept[finding_id] = call_word(text) if record_holds(comments, text, comment['scope']) else None
+    return {'kept': kept, 'removed': removed, 'texts': texts, 'comments': comments}
 
 
 def send_comments(session_url, comments):
@@ -282,7 +293,9 @@ def wait_for_decision(window, session_url):
     while True:
         readable, _, _ = select.select([window.stdout], [], [], READ_BACK_SECONDS)
         if not readable:
-            last_texts = read_back(session_url) or last_texts
+            current = read_back(session_url)
+            if current is not None:  # an empty window is a good read: the user deleted every comment
+                last_texts = current
             continue
         line = window.stdout.readline()
         if not line:
@@ -326,7 +339,8 @@ def open_window(review, only_ids):
         return
     if last_texts is None:
         raise ReviewError('plannotator did not give the comments back. Use the review page.', EXIT_REFUSED)
-    comment_ids = dict(zip(sent, ids[1:]))  # the top note is the first comment
+    comment_ids = {finding_id: {'id': comment_id, 'scope': comment['scope']}  # the top note is the first comment
+                   for finding_id, comment_id, comment in zip(sent, ids[1:], comments[1:])}
     replies_dir = review['dir'] / 'replies'
     replies_dir.mkdir(exist_ok=True)
     number = len(list(replies_dir.glob('plannotator-*.json'))) + 1

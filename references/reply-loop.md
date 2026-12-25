@@ -99,7 +99,8 @@ What the file holds:
 - `kept`: each finding that the user kept, with the first word of its comment. The script knows each finding by the id that Plannotator gave its comment, so a change of the text never loses the finding. Block, Suggest, Nit, and Skip are calls. Discuss is not a call: the user asks a question first. `null` means that the comment starts with no call word, or that the user changed it in the last moment before Send Feedback. The finding then has no call.
 - `removed`: each finding that the user deleted. Its call is Skip.
 - `sent`: the text of each finding as the window showed it.
-- `comments`: every comment of the window, under its file and line. A comment with a finding id in brackets is that finding. If its text is not the text in `sent`, the user changed it: read the change as a comment of the user on that finding. It can be a question, the letter of another fix, or new wording. The comment with `[review]` is the top note of the window, not an answer. Every other comment is a comment of the user on that file and line.
+- `texts`: the last text of each kept finding. If it is not the text in `sent`, the user changed it: read the change as a comment of the user on that finding. It can be a question, the letter of another fix, or new wording. Read the changes only here, because a changed comment can lose its id in brackets.
+- `comments`: every comment of the window, under its file and line. Use it for the comments that the user added: each comment whose text is not a value of `texts`, and that is not the top note with `[review]`. Such a comment is a comment of the user on that file and line, also when it names the id of a finding.
 
 Changes to the steps:
 

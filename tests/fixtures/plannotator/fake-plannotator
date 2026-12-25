@@ -11,7 +11,8 @@ Environment:
   FAKE_PLANNOTATOR_ACTIONS  a JSON file, or a list of files for the starts in order, split by ":".
                             Each file holds a list of actions:
                             {"id": "<finding id>", "do": "delete"}, {"id": ..., "do": "call", "word": "Nit"},
-                            {"id": ..., "do": "strip-call"}, {"id": ..., "do": "replace", "new": "<the whole new text>"}.
+                            {"id": ..., "do": "strip-call"}, {"id": ..., "do": "replace", "new": "<the whole new text>"},
+                            {"id": ..., "do": "prepend", "new": "<text above the comment>"}. The id "review" is the top note.
                             An action with "text" adds that text to the comment. An action with "late": true
                             changes only the record, as a change in the last moment before Send Feedback does.
                             {"comment": "<text>", "file": "<path>", "line": <n>} is a comment of the user.
@@ -41,13 +42,15 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(404, {'error': 'Not found'})
             return
         received.extend({**comment, 'id': f'c-{number}'} for number, comment in enumerate(body['annotations']))
-        window['comments'] = apply_actions(received, actions_of(START), late=False)
+        window['comments'] = list(received)
         self.answer(201, {'ids': [comment['id'] for comment in received]})
 
     def do_GET(self):
-        if received:
+        sent_comments = [comment for comment in window['comments'] if comment.get('source') != 'user']  # as the real GET
+        self.answer(200, {'annotations': sent_comments, 'version': 1})
+        if received:  # the user acts after the first read of the caller
             window['reads_after_post'] += 1
-        self.answer(200, {'annotations': window['comments'], 'version': 1})
+            window['comments'] = apply_actions(received, actions_of(START), late=False)
 
     def answer(self, status, body):
         self.send_response(status)
@@ -85,6 +88,8 @@ def apply_actions(comments, actions, late):
             text = re.sub(r'^\*\*\w+\*\* ', '', text)
         elif action.get('do') == 'replace':
             text = action['new']
+        elif action.get('do') == 'prepend':
+            text = f'{action["new"]}\n\n{text}'
         if action.get('text'):
             text = f'{text}\n\n{action["text"]}'
         kept.append({**comment, 'text': text})
@@ -121,7 +126,7 @@ def main():
     if not received:
         time.sleep(5)  # refused: the caller ends this process
         return 1
-    while window['reads_after_post'] == 0:  # the user acts only after the caller has read the window once
+    while window['reads_after_post'] < 2:  # the caller has read the window before and after the actions of the user
         server.handle_request()
     time.sleep(float(os.environ.get('FAKE_PLANNOTATOR_DELAY', '0')))
     if os.environ.get('FAKE_PLANNOTATOR_MODE') == 'close':

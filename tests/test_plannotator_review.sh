@@ -115,6 +115,7 @@ JSON
 FAKE_PLANNOTATOR_ACTIONS="$T/rewrite.json" open_window
 ANSWERS="$ROUND/replies/plannotator-1.json"
 assert "a comment that the user wrote again with no id is still its finding, with its first word" '[ "$(jq -r ".kept[\"total-skips-empty-list\"]" "$ANSWERS")" = "Discuss" ]'
+assert "the answers file says which text is that finding" '[ "$(jq -r ".texts[\"total-skips-empty-list\"]" "$ANSWERS")" = "Discuss is this really a problem?" ]'
 assert "a question above the text of the finding gives no call" '[ "$(jq -r ".kept[\"removed-sum-still-needed\"]" "$ANSWERS")" = "null" ]'
 assert "the call is the first word, also with a question before the id" '[ "$(jq -r ".kept[\"mean-divides-by-zero\"]" "$ANSWERS")" = "Discuss" ]'
 assert "a comment of the user on the line of a deleted finding does not keep it" '[ "$(jq -c .removed "$ANSWERS")" = "[\"helper-name-is-vague\"]" ]'
@@ -124,6 +125,15 @@ printf '[{"id": "total-skips-empty-list", "do": "call", "word": "Nit", "late": t
 FAKE_PLANNOTATOR_ACTIONS="$T/late.json" open_window
 assert "a change in the last moment before Send Feedback gives no call" '[ "$(jq -r ".kept[\"total-skips-empty-list\"]" "$ROUND/replies/plannotator-1.json")" = "null" ]'
 assert "the other findings keep their calls" '[ "$(jq -r ".kept[\"removed-sum-still-needed\"]" "$ROUND/replies/plannotator-1.json")" = "Block" ]'
+assert "the answers file holds the last text of each kept finding" '[ "$(jq -r ".texts[\"removed-sum-still-needed\"]" "$ROUND/replies/plannotator-1.json" | head -1)" = "**Block** [removed-sum-still-needed] The PR deletes the return line of legacy_total" ]'
+new_round
+printf '[{"id": "total-skips-empty-list", "do": "prepend", "new": "why is this a problem?", "late": true}, {"id": "caller-uses-removed-helper", "do": "prepend", "new": "why?", "late": true}]' > "$T/late-question.json"
+FAKE_PLANNOTATOR_ACTIONS="$T/late-question.json" open_window
+assert "a question written above a line comment in the last moment gives no call" '[ "$(jq -r ".kept[\"total-skips-empty-list\"]" "$ROUND/replies/plannotator-1.json")" = "null" ]'
+new_round
+printf '[{"id": "review", "do": "delete"}, {"id": "removed-sum-still-needed", "do": "delete"}, {"id": "total-skips-empty-list", "do": "delete"}, {"id": "caller-uses-removed-helper", "do": "delete"}, {"id": "mean-divides-by-zero", "do": "delete"}, {"id": "helper-name-is-vague", "do": "delete"}, {"comment": "My own comment only", "file": "app.py", "line": 1}]' > "$T/delete-all.json"
+FAKE_PLANNOTATOR_ACTIONS="$T/delete-all.json" open_window
+assert "with every sent comment deleted, also the top note, each finding is removed" '[ "$(jq -c .kept "$ROUND/replies/plannotator-1.json")" = "{}" ] && [ "$(jq ".removed | length" "$ROUND/replies/plannotator-1.json")" -eq 5 ]'
 
 echo "Test: the lines of a diff"
 place_of() {  # <diff as a python string literal> <finding as a python dict literal>
