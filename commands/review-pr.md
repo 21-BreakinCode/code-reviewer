@@ -88,6 +88,8 @@ Then save what the round cost. If the script prints `error:`, go on without it.
 python3 ${CLAUDE_PLUGIN_ROOT}/lib/review-usage.py "<REVIEW_DIR>"
 ```
 
+Then read `${CLAUDE_PLUGIN_ROOT}/references/answer-step.md` and follow it with `REVIEW_DIR` and `PAGE_FILE`. With Plannotator on this machine, the user answers in its review window, on the lines of the PR diff, and the answers come back with no paste. If the answer step says to use the review page, go on here.
+
 Open the page: `open "<PAGE_FILE>"` on macOS, `xdg-open "<PAGE_FILE>"` on Linux. Give the user the path as a `file://` link, and tell them: "Read the page from the top. It shows each finding with its evidence. If the PR changes the structure of the code, it starts with the architecture before and after. Answer the questions on the page, press Reply, and paste the reply here."
 
 The page is a local file. Nothing is published.
@@ -97,3 +99,5 @@ To fix the page during the same review, edit `<REVIEW_DIR>/page.json`, keep ever
 ## Step 7: The reply loop
 
 When the user pastes a reply from the page, read `${CLAUDE_PLUGIN_ROOT}/references/reply-loop.md` and follow it with the review that the reply title names. Each reply makes a new page version. The top of the page shows what changed and answers the questions of the user. When every finding has a call, Claude drafts the GitHub review. The page shows the draft as its first panel, "Review draft", and Claude posts it after your approval.
+
+The answers from the Plannotator review window go through the same file. The answer step names its part "A reply from Plannotator".
