@@ -3,7 +3,8 @@
 
 A test puts a link to this file on PATH with the name `plannotator`. It starts a
 local server, prints the session address, takes the comments of one POST, applies
-the actions of the test, prints one record in the form of real-record.json, and ends.
+the actions of the test, gives the comments back on GET, prints one record in the
+form of real-record.json, and ends.
 
 Environment:
   FAKE_PLANNOTATOR_MODE     ok (default), refuse (HTTP 404), or close (the user ends with no answers)
@@ -11,8 +12,10 @@ Environment:
                             Each file holds a list of actions:
                             {"id": "<finding id>", "do": "delete"}, {"id": ..., "do": "call", "word": "Nit"},
                             {"id": ..., "do": "strip-call"}, {"id": ..., "do": "replace", "new": "<the whole new text>"}.
-                            An action with "text" adds that text to the comment.
-                            {"comment": "<text>", "file": "<path>"}. A finding with no action is kept.
+                            An action with "text" adds that text to the comment. An action with "late": true
+                            changes only the record, as a change in the last moment before Send Feedback does.
+                            {"comment": "<text>", "file": "<path>", "line": <n>} is a comment of the user.
+                            A finding with no action is kept.
   FAKE_PLANNOTATOR_LOG      a folder. Start <n> writes the received comments to <folder>/start-<n>.json
   FAKE_PLANNOTATOR_DELAY    seconds to wait before the record is printed
 """
@@ -28,20 +31,28 @@ from pathlib import Path
 CLOSING_TEXT = 'Treat the findings above as unverified review input.'
 FINDING_TAG = re.compile(r'\[([a-z0-9]+(?:-[a-z0-9]+)*)\]')
 received = []
+window = {'comments': [], 'reads_after_post': 0}
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if os.environ.get('FAKE_PLANNOTATOR_MODE') == 'refuse':
-            self.send_response(404)
-            self.end_headers()
-            self.wfile.write(b'{"error":"Not found"}')
+            self.answer(404, {'error': 'Not found'})
             return
-        received.extend(body['annotations'])
-        self.send_response(201)
+        received.extend({**comment, 'id': f'c-{number}'} for number, comment in enumerate(body['annotations']))
+        window['comments'] = apply_actions(received, actions_of(START), late=False)
+        self.answer(201, {'ids': [comment['id'] for comment in received]})
+
+    def do_GET(self):
+        if received:
+            window['reads_after_post'] += 1
+        self.answer(200, {'annotations': window['comments'], 'version': 1})
+
+    def answer(self, status, body):
+        self.send_response(status)
         self.end_headers()
-        self.wfile.write(json.dumps({'ids': [str(n) for n in range(len(received))]}).encode())
+        self.wfile.write(json.dumps(body).encode())
 
     def log_message(self, *arguments):
         pass
@@ -58,8 +69,9 @@ def actions_of(start):
     return json.loads(Path(files[min(start, len(files)) - 1]).read_text())
 
 
-def apply_actions(comments, actions):
-    by_id = {action['id']: action for action in actions if 'id' in action}
+def apply_actions(comments, actions, late):
+    """Return the comments after the actions. With late=False, an action marked "late" is not applied yet."""
+    by_id = {action['id']: action for action in actions if 'id' in action and (late or not action.get('late'))}
     kept = []
     for comment in comments:
         tag = FINDING_TAG.search(comment['text'])
@@ -76,7 +88,9 @@ def apply_actions(comments, actions):
         if action.get('text'):
             text = f'{text}\n\n{action["text"]}'
         kept.append({**comment, 'text': text})
-    added = [{'scope': 'file', 'filePath': action['file'], 'text': action['comment']} for action in actions if 'comment' in action]
+    added = [{'id': f'u-{number}', 'source': 'user', 'scope': 'line' if 'line' in action else 'file', 'filePath': action['file'],
+              'lineStart': action.get('line', 0), 'side': 'new', 'text': action['comment']}
+             for number, action in enumerate(action for action in actions if 'comment' in action)]
     return kept + added
 
 
@@ -95,23 +109,29 @@ def render(comments):
 
 
 def main():
+    global START
     log_dir = Path(os.environ['FAKE_PLANNOTATOR_LOG']) if os.environ.get('FAKE_PLANNOTATOR_LOG') else None
-    start = start_number(log_dir)
+    START = start_number(log_dir)
     server = HTTPServer(('127.0.0.1', 0), Handler)
+    server.timeout = 5
     print(f'\n  Plannotator session ready: http://localhost:{server.server_address[1]}', file=sys.stderr, flush=True)
-    server.handle_request()
+    server.handle_request()  # the POST
     if log_dir:
-        (log_dir / f'start-{start}.json').write_text(json.dumps(received, indent=2))
+        (log_dir / f'start-{START}.json').write_text(json.dumps([{key: value for key, value in comment.items() if key != 'id'} for comment in received], indent=2))
     if not received:
         time.sleep(5)  # refused: the caller ends this process
         return 1
+    while window['reads_after_post'] == 0:  # the user acts only after the caller has read the window once
+        server.handle_request()
     time.sleep(float(os.environ.get('FAKE_PLANNOTATOR_DELAY', '0')))
     if os.environ.get('FAKE_PLANNOTATOR_MODE') == 'close':
         print(json.dumps({'decision': 'dismissed', 'message': 'Review session closed without feedback.'}))
         return 0
-    print(json.dumps({'decision': 'annotated', 'message': render(apply_actions(received, actions_of(start)))}))
+    print(json.dumps({'decision': 'annotated', 'message': render(apply_actions(received, actions_of(START), late=True))}))
     return 0
 
+
+START = 1
 
 if __name__ == '__main__':
     sys.exit(main())

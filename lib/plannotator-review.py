@@ -18,6 +18,7 @@ import importlib.util
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -38,21 +39,20 @@ REVIEW_TAG = '[review]'
 CALL_WORDS = review_page.CALL_LABELS
 READY_LINE = re.compile(r'session ready: (http://\S+)')
 HUNK_HEADER = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
-SECTION_HEADING = re.compile(r'^## (.+)$')
-COMMENT_HEADING = re.compile(r'^### (?:Line (\d+) \((old|new)\)|.+)$')
 FIRST_WORD = re.compile(r'^\W*(\w+)')
-GLOBAL_SECTION = 'Global comments'
 CLOSING_TEXT_GAP = '\n\n\n\n'
 EXIT_BAD_INPUT, EXIT_NOT_STARTED, EXIT_REFUSED = 1, 2, 3
 # Plannotator 0.29 shows a line comment in the diff only when the comment arrives after the page loaded.
 # A comment that is there before the page loads shows only in the comments panel. So the script waits.
 PAGE_LOAD_WAIT_SECONDS = float(os.environ.get('CODE_REVIEWER_PLANNOTATOR_WAIT', '4'))
+# While the window is open, the script reads the comments back at this interval. The last read says which
+# comments the user kept, with their last text.
+READ_BACK_SECONDS = 0.5
 HOW_TO_ANSWER = '\n'.join([
     'How to answer:',
     '- Keep a comment to send it to the author. Its first word is the call: Block, Suggest, Nit, or Skip.',
     '- Edit the first word to change the call. Write Discuss and your question to talk it over first.',
     '- Delete a comment to skip the finding.',
-    '- Keep the id in brackets, so the answer finds its finding.',
     '- Add your own comments on any line.',
     '- Press Send Feedback when you are done.',
     '- The comments panel at the top right lists every comment.',
@@ -188,7 +188,7 @@ def top_note(review, shown_count):
 
 
 def build_comments(review, only_ids):
-    """Return (comments, sent, places): the batch for Plannotator, and the sent text and the place of each finding id."""
+    """Return (comments, sent): the batch for Plannotator, with the top note first, and the sent text of each finding id."""
     diff_index = index_diff(review['diff_lines'])
     decisions = review['page'].get('decisions', {})
     entries = review['page'].get('findings', {})
@@ -196,7 +196,7 @@ def build_comments(review, only_ids):
     missing = [finding['id'] for finding in shown if finding['id'] not in entries]
     if missing:
         raise ReviewError(f'page.json has no entry for: {", ".join(missing)}')
-    comments, sent, places = [top_note(review, len(shown))], {}, {}
+    comments, sent = [top_note(review, len(shown))], {}
     for finding in shown:
         placement = place(finding, diff_index)
         call = suggested_call(finding, decisions)
@@ -205,130 +205,133 @@ def build_comments(review, only_ids):
         text = comment_text(finding, entry, call, placement, fix, other_fixes)
         kind = 'concern' if call == 'Block' else 'comment'
         comments.append({'source': SOURCE, 'author': SOURCE, 'type': kind, **placement, 'text': text})
-        sent[finding['id']], places[finding['id']] = text, placement
-    return comments, sent, places
+        sent[finding['id']] = text
+    return comments, sent
 
 
-def first_known_id(line, finding_ids):
-    """Return the finding id whose [id] comes first in the line, or None."""
-    positions = [(line.find(f'[{finding_id}]'), finding_id) for finding_id in finding_ids if f'[{finding_id}]' in line]
-    return min(positions)[1] if positions else None
+def call_word(text):
+    """Return the first word of a comment when it is a call word, or None."""
+    word = FIRST_WORD.match(text)
+    return word.group(1) if word and word.group(1) in CALL_WORDS else None
 
 
-def comment_blocks(comments, finding_ids):
-    """Split the comments into blocks, one for each comment: {'file', 'line', 'side', 'first_line'}."""
-    blocks, file_path, in_global, current = [], None, False, None
-    for line in comments.splitlines():
-        section, heading = SECTION_HEADING.match(line), COMMENT_HEADING.match(line)
-        if section:
-            in_global, current = section.group(1) == GLOBAL_SECTION, None
-            file_path = None if in_global else section.group(1)
-        elif heading and file_path is not None:
-            current = {'file': file_path, 'line': int(heading.group(1)) if heading.group(1) else None, 'side': heading.group(2), 'first_line': None}
-            blocks.append(current)
-        elif in_global and (first_known_id(line, finding_ids) or REVIEW_TAG in line):
-            blocks.append({'file': None, 'line': None, 'side': None, 'first_line': line})  # a top note has no heading of its own
-        elif current is not None and current['first_line'] is None and line.strip():
-            current['first_line'] = line
-    return [block for block in blocks if block['first_line']]
-
-
-def call_word(block, finding_id):
-    """Return the first word of the comment when it is a call word. A top note has no heading of its own,
-    so its first word counts only when the [id] comes right after it."""
-    word = FIRST_WORD.match(block['first_line'])
-    if not word or word.group(1) not in CALL_WORDS:
-        return None
-    id_follows = re.match(r'^\W*\w+\W*' + re.escape(f'[{finding_id}]'), block['first_line'])
-    return word.group(1) if block['file'] is not None or id_follows else None
-
-
-def read_answers(message, sent, places):
+def read_answers(message, comment_ids, last_texts):
     """Return the call word of each kept finding, the removed ids, and the comments without the closing text of Plannotator.
 
-    A comment is its finding when its first line holds the [id]. A line comment with no id is the finding of that
-    file and line. The call word is the first word of the comment. A finding with no comment is removed.
+    comment_ids maps each finding id to the id that Plannotator gave its comment. last_texts maps each comment id
+    that was still in the window at the last read to its text. A comment that is gone is a deleted finding. The
+    call word is the first word of the last text. When the record does not hold that text, the user changed the
+    comment after the last read, so the finding gets no call.
     """
     last_heading = max(message.rfind('\n## '), message.rfind('\n### '))
     closing_at = message.find(CLOSING_TEXT_GAP, max(last_heading, 0))
     comments = (message[:closing_at] if closing_at != -1 else message).rstrip()
-    blocks = comment_blocks(comments, list(sent))
-    kept, untagged = {}, []
-    for block in blocks:
-        finding_id = first_known_id(block['first_line'], sent)
-        if finding_id is None:
-            untagged.append(block)
-        elif finding_id not in kept:
-            kept[finding_id] = call_word(block, finding_id)
-    for finding_id, placement in places.items():
-        if finding_id in kept or placement.get('scope') != 'line':
-            continue
-        same_place = [block for block in untagged
-                      if (block['file'], block['line'], block['side']) == (placement['filePath'], placement['lineStart'], placement['side'])]
-        if len(same_place) == 1:
-            kept[finding_id] = call_word(same_place[0], finding_id)
-    return {'kept': kept, 'removed': [finding_id for finding_id in sent if finding_id not in kept], 'comments': comments}
+    kept, removed = {}, []
+    for finding_id, comment_id in comment_ids.items():
+        text = last_texts.get(comment_id)
+        if text is None:
+            removed.append(finding_id)
+        else:
+            kept[finding_id] = call_word(text) if text.strip() in comments else None
+    return {'kept': kept, 'removed': removed, 'comments': comments}
 
 
 def send_comments(session_url, comments):
+    """Send the comments in one batch, and return the id that Plannotator gave each one, in the same order."""
     request = urllib.request.Request(
         f'{session_url}/api/external-annotations', method='POST',
         data=json.dumps({'annotations': comments}).encode(), headers={'Content-Type': 'application/json'})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            status = response.status
+            status, body = response.status, response.read()
     except urllib.error.HTTPError as problem:
-        status = problem.code
+        status, body = problem.code, b''
     except OSError as problem:  # no connection, or no answer in time
         raise ReviewError(f'plannotator did not take the comments: {problem}. Use the review page.', EXIT_REFUSED)
     if status != 201:
         raise ReviewError(f'plannotator refused the comments with HTTP {status}. Use the review page.', EXIT_REFUSED)
+    try:
+        ids = json.loads(body)['ids']
+    except (json.JSONDecodeError, KeyError, TypeError):
+        ids = []
+    if len(ids) != len(comments):
+        raise ReviewError('plannotator gave no id for each comment. Use the review page.', EXIT_REFUSED)
+    return ids
+
+
+def read_back(session_url):
+    """Return {comment id: text} for each comment in the window now, or None when the session does not answer."""
+    try:
+        with urllib.request.urlopen(f'{session_url}/api/external-annotations', timeout=5) as response:
+            return {comment['id']: comment.get('text', '') for comment in json.loads(response.read())['annotations']}
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        return None
+
+
+def wait_for_address(window):
+    for line in window.stdout:
+        ready = READY_LINE.search(line)
+        if ready:
+            return ready.group(1).rstrip('/')
+    raise ReviewError('plannotator printed no session address.', EXIT_NOT_STARTED)
+
+
+def wait_for_decision(window, session_url):
+    """Read the comments back until the command prints its record. Return the record and the last read."""
+    record, last_texts = None, read_back(session_url)
+    while True:
+        readable, _, _ = select.select([window.stdout], [], [], READ_BACK_SECONDS)
+        if not readable:
+            last_texts = read_back(session_url) or last_texts
+            continue
+        line = window.stdout.readline()
+        if not line:
+            break
+        if line.lstrip().startswith('{"decision"'):
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                raise ReviewError('plannotator printed a decision that is not JSON. Use the review page.', EXIT_NOT_STARTED)
+    if record is None:
+        raise ReviewError('plannotator ended with no decision.', EXIT_NOT_STARTED)
+    return record, last_texts
 
 
 def run_window(review, comments):
-    """Start the window, send the comments, and return the record that the command prints when the user ends the review."""
+    """Start the window and send the comments. Return the record, the id of each comment, and the last read of the window."""
     if shutil.which('plannotator') is None:
         raise ReviewError('plannotator is not installed. Use the review page.', EXIT_NOT_STARTED)
     pr = review['pr']
     title = f'PR {pr["number"]} review, round {review["round"]}'
     window = subprocess.Popen(['plannotator', 'review', '--patch-file', str(review['dir'] / 'pr.diff'), '--json', '--title', title],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    record, sent_comments = None, False
     try:
-        for line in window.stdout:
-            ready = READY_LINE.search(line)
-            if ready and not sent_comments:
-                time.sleep(PAGE_LOAD_WAIT_SECONDS)
-                send_comments(ready.group(1).rstrip('/'), comments)
-                sent_comments = True
-                print(f'WINDOW={ready.group(1)}', flush=True)
-            elif line.lstrip().startswith('{"decision"'):
-                try:
-                    record = json.loads(line)
-                except json.JSONDecodeError:
-                    raise ReviewError('plannotator printed a decision that is not JSON. Use the review page.', EXIT_NOT_STARTED)
+        session_url = wait_for_address(window)
+        time.sleep(PAGE_LOAD_WAIT_SECONDS)
+        ids = send_comments(session_url, comments)
+        print(f'WINDOW={session_url}', flush=True)
+        record, last_texts = wait_for_decision(window, session_url)
     finally:
         if window.poll() is None:
             window.terminate()
         window.wait()
-    if not sent_comments:
-        raise ReviewError('plannotator printed no session address.', EXIT_NOT_STARTED)
-    if record is None:
-        raise ReviewError('plannotator ended with no decision.', EXIT_NOT_STARTED)
-    return record
+    return record, ids, last_texts
 
 
 def open_window(review, only_ids):
-    comments, sent, places = build_comments(review, only_ids)
-    record = run_window(review, comments)
+    comments, sent = build_comments(review, only_ids)
+    record, ids, last_texts = run_window(review, comments)
     print(f'DECISION={record["decision"]}')
     if record['decision'] != 'annotated':
         return
+    if last_texts is None:
+        raise ReviewError('plannotator did not give the comments back. Use the review page.', EXIT_REFUSED)
+    comment_ids = dict(zip(sent, ids[1:]))  # the top note is the first comment
     replies_dir = review['dir'] / 'replies'
     replies_dir.mkdir(exist_ok=True)
     number = len(list(replies_dir.glob('plannotator-*.json'))) + 1
     answers_file = replies_dir / f'plannotator-{number}.json'
-    answers = {'decision': record['decision'], **read_answers(record.get('message', ''), sent, places), 'sent': sent}
+    answers = {'decision': record['decision'], **read_answers(record.get('message', ''), comment_ids, last_texts), 'sent': sent}
     answers_file.write_text(json.dumps(answers, indent=2) + '\n')
     print(f'ANSWERS_FILE={answers_file}')
 
